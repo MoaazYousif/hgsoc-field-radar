@@ -1,6 +1,6 @@
 'use strict';
 /*
- * HGSOC Field Radar — standalone local desktop app.
+ * High-Grade Serous Ovarian Cancer (HGSOC) Field Radar — standalone local desktop app.
  * Security posture: binds ONLY to 127.0.0.1; outbound HTTPS only to
  * Europe PMC (www.ebi.ac.uk) and ClinicalTrials.gov; no telemetry,
  * no credentials, no autostart/persistence beyond a local cache+state
@@ -13,8 +13,8 @@ const path = require('path');
 const os = require('os');
 const { exec } = require('child_process');
 
-const APP_NAME = 'HGSOC Field Radar';
-const VERSION = '2.0.0';
+const APP_NAME = 'High-Grade Serous Ovarian Cancer (HGSOC) Field Radar';
+const VERSION = '2.0.1';
 const HOST = '127.0.0.1'; // never bind externally
 const PREFERRED_PORT = 8734;
 const ALLOWED_HOSTS = new Set(['www.ebi.ac.uk', 'clinicaltrials.gov']);
