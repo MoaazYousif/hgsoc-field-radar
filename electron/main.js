@@ -1,6 +1,6 @@
 'use strict';
 /*
- * HGSOC Field Radar v2 — native Windows window (Electron shell).
+ * High-Grade Serous Ovarian Cancer (HGSOC) Field Radar v2 — native Windows window (Electron shell).
  * The existing local server runs in-process on 127.0.0.1 only (ephemeral
  * port); the window loads that local UI. No Console, no external browser
  * for the UI. App data traffic stays restricted to Europe PMC +
@@ -40,7 +40,7 @@ async function createWindow() {
   local = await startServer({ port: 0 }); // ephemeral loopback port
   win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 900, minHeight: 600,
-    title: 'HGSOC Field Radar — Ovarian Cancer Research Tracker',
+    title: 'High-Grade Serous Ovarian Cancer (HGSOC) Field Radar',
     autoHideMenuBar: true,
     backgroundColor: '#0f1420',
     webPreferences: {

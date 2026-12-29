@@ -1,11 +1,11 @@
-
+# High-Grade Serous Ovarian Cancer (HGSOC) Field Radar
 Native Windows desktop app (Electron) for tracking ovarian cancer /
 high-grade serous ovarian cancer (HGSOC) research across 12 domains:
 biology & origins, genes & pathways, biomarkers & early detection,
 AI & computational oncology, precision oncology & treatments, trials &
 guidelines, diagnostics/imaging/surgery, prevention & screening,
 omics & new methods, datasets & tools, conferences & consensus, and
-new terminology & emerging branches. Arabic-first RTL interface with
+new terminology & emerging branches. English interface with
 English technical terms, expert tiering (Landmark / Important / Watch /
 Background), a transparent Signal Score, red-flag warnings, and a
 field-direction / hotspots charts tab.
