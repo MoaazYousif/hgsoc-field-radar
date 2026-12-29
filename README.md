@@ -62,4 +62,6 @@ Env: `HGSOC_RADAR_DATA=<dir>`, `HGSOC_RADAR_NO_OPEN=1`,
 
 ## License
 
-MIT.
+Copyright (C) 2026 Moaaz Yousif.
+
+Licensed under the GNU General Public License v3.0 (GPL-3.0-only). See [LICENSE](LICENSE) for the full text.

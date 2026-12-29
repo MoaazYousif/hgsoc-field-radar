@@ -1,10 +1,10 @@
 {
   "name": "hgsoc-field-radar",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "High-Grade Serous Ovarian Cancer (HGSOC) Field Radar - comprehensive ovarian cancer / high-grade serous ovarian cancer research intelligence (native Windows app, local-only data)",
   "main": "electron/main.js",
-  "author": "Moaaz M. Saadaldin",
-  "license": "MIT",
+  "author": "Moaaz Yousif",
+  "license": "GPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "https://github.com/MoaazYousif/hgsoc-field-radar.git"
