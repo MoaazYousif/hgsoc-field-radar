@@ -1,0 +1,61 @@
+{
+  "name": "hgsoc-field-radar",
+  "version": "2.0.0",
+  "description": "HGSOC Field Radar - comprehensive ovarian cancer / high-grade serous ovarian cancer research intelligence (native Windows app, local-only data)",
+  "main": "electron/main.js",
+  "author": "Moaaz M. Saadaldin",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MoaazYousif/hgsoc-field-radar.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "start:server": "node src/server.js",
+    "build:win": "electron-builder --win nsis --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.moaazyousif.hgsoc-field-radar",
+    "productName": "HGSOC Field Radar",
+    "files": [
+      "electron/**",
+      "src/**",
+      "package.json"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "MoaazYousif",
+        "repo": "hgsoc-field-radar"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "artifactName": "HGSOC-Field-Radar-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "HGSOC Field Radar"
+    }
+  }
+}

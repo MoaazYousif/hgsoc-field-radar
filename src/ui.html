@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HGSOC Field Radar — Ovarian Cancer Research Tracker</title>
+<style>
+:root{--bg:#0f1420;--card:#182034;--card2:#1e2942;--text:#eef2f8;--muted:#9fb0c7;--accent:#2dd4bf;--accent2:#f59e0b;--danger:#fb7185;--border:#2a3752;--chip:#243252}
+*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.65}
+header{padding:22px 20px 10px;max-width:1180px;margin:auto}
+h1{margin:0;font-size:28px}h1 .en{color:var(--accent);direction:ltr;unicode-bidi:embed}
+.sub{color:var(--muted);margin:6px 0 0}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:10px 16px;min-width:130px}
+.stat b{font-size:22px;display:block;color:var(--accent)}
+nav.tabs{position:sticky;top:0;background:rgba(15,20,32,.96);z-index:5;border-bottom:1px solid var(--border)}
+.tabs-inner{max-width:1180px;margin:auto;display:flex;gap:6px;overflow-x:auto;padding:10px 16px}
+button{font-family:inherit;cursor:pointer;border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:999px;padding:7px 14px;font-size:14px;white-space:nowrap}
+button:hover{border-color:var(--accent)}button.active{background:var(--accent);color:#06231f;font-weight:700;border-color:var(--accent)}
+button.primary{background:var(--accent);color:#06231f;font-weight:700}
+main{max-width:1180px;margin:auto;padding:18px 16px 60px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+input,select{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:9px 12px;font-family:inherit;font-size:14px}
+input[type=search]{flex:1;min-width:220px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.card.read{opacity:.62}
+.card h3{margin:0;font-size:16px;line-height:1.5;direction:ltr;text-align:left}
+.meta{color:var(--muted);font-size:13px}
+.badges{display:flex;gap:6px;flex-wrap:wrap}
+.badge{background:var(--chip);border-radius:999px;padding:2px 10px;font-size:12px}
+.badge.landmark{background:#7c2d12;color:#fed7aa}.badge.important{background:#134e4a;color:#99f6e4}
+.badge.watch{background:#1e3a5f;color:#bfdbfe}.badge.background{background:#2a2f3a;color:#cbd5e1}
+.badge.flag{background:#4c0519;color:#fecdd3}
+.score{display:flex;align-items:center;gap:10px}
+.scorebar{flex:1;height:8px;background:#0b0f18;border-radius:99px;overflow:hidden}
+.scorebar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.why{font-size:14px;color:#d7e3f2}
+.numbers{font-size:13px;color:var(--accent);direction:ltr;text-align:left}
+.actions{display:flex;gap:6px;margin-top:auto;flex-wrap:wrap}
+a{color:var(--accent)}
+section.panel{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px;margin-bottom:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+.en{direction:ltr;unicode-bidi:embed}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;z-index:20;padding:20px;overflow:auto}
+.modal.open{display:block}
+.modal-box{max-width:860px;margin:30px auto;background:var(--card2);border:1px solid var(--border);border-radius:18px;padding:24px}
+.modal-box h2{direction:ltr;text-align:left;font-size:20px}
+.abstract{direction:ltr;text-align:left;color:#d7e3f2;font-size:14px;white-space:pre-wrap}
+.notice{background:#3a2b07;border:1px solid #92600a;color:#fde68a;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:14px}
+.empty{color:var(--muted);text-align:center;padding:40px}
+footer{color:var(--muted);font-size:13px;max-width:1180px;margin:auto;padding:0 16px 40px}
+.chart-note{color:var(--muted);font-size:13px;margin:4px 0 12px}
+.charts-2col{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:860px){.charts-2col{grid-template-columns:1fr}}
+.bar-row{display:grid;grid-template-columns:minmax(120px,220px) 1fr auto;gap:10px;align-items:center;margin:7px 0;font-size:13px}
+.bar-track{height:16px;background:#0b0f18;border-radius:99px;overflow:hidden;display:flex;direction:ltr}
+.bar-track i{display:block;height:100%}
+.bar-imp{background:var(--accent)}.bar-rest{background:#33507e}
+.bar-meta{color:var(--muted);white-space:nowrap;font-size:12px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:8px 0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-inline-end:5px;vertical-align:-1px}
+svg.chart{width:100%;height:auto;display:block}
+svg.chart text{fill:var(--muted);font-size:11px;font-family:inherit}
+.hot-row{display:grid;grid-template-columns:minmax(110px,180px) 1fr auto;gap:10px;align-items:center;margin:6px 0;font-size:13px;width:100%;text-align:left;border:none;background:none;padding:2px 4px;border-radius:8px}
+.hot-row:hover{background:var(--card2)}
+.hot-track{height:15px;background:#0b0f18;border-radius:99px;overflow:hidden;direction:ltr}
+.hot-track i{display:block;height:100%;border-radius:99px}
+.donut-wrap{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+@media(max-width:640px){.grid{grid-template-columns:1fr}h1{font-size:22px}.bar-row,.hot-row{grid-template-columns:minmax(90px,140px) 1fr auto}}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="en">HGSOC Field Radar</span> — Ovarian Cancer Research Tracker</h1>
+  <p class="sub">Comprehensive tracking of every domain in the field: discoveries, genes, biomarkers, AI, treatments and trials, new terms and emerging branches — expert-tiered and weighted toward early detection of HGSOC with rigorous external validation.</p>
+  <div class="stats" id="stats"></div>
+  <div id="notice"></div>
+  <div id="updateBar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 14px;padding:10px 14px;background:var(--card);border:1px solid var(--border);border-radius:12px;font-size:14px">
+    <span>Version <b class="en">v2.0.0</b></span>
+    <span id="updateStatus" style="color:var(--muted)">Automatic updates are enabled via GitHub.</span>
+    <button id="updateCheckBtn">Check for updates</button>
+    <button id="updateInstallBtn" class="primary" style="display:none">Restart and install</button>
+  </div>
+
+</header>
+<nav class="tabs"><div class="tabs-inner" id="tabs"></div></nav>
+<main>
+  <div class="controls" id="controls">
+    <input type="search" id="q" placeholder="Search: gene, drug, term, title… (e.g. BRCA, cfDNA, PARP)">
+    <select id="domainFilter"><option value="">All domains (12)</option></select>
+    <select id="tierFilter">
+      <option value="">All importance tiers</option>
+      <option value="landmark">Landmark — field-changing</option>
+      <option value="important">Important</option>
+      <option value="watch">Watch</option>
+      <option value="background">Background</option>
+    </select>
+    <select id="sortBy">
+      <option value="score">Sort: Signal Score</option>
+      <option value="date">Sort: Newest</option>
+    </select>
+    <button class="primary" id="refreshBtn">⟳ Refresh now from sources</button>
+  </div>
+  <div id="view"><div class="empty">Loading the latest data from Europe PMC and ClinicalTrials.gov…</div></div>
+</main>
+<footer>
+  Sources: Europe PMC and ClinicalTrials.gov (public APIs) — every item is dated and linked to its source. Coverage is broad and best-effort, not a literal guarantee of every publication worldwide.
+  The Signal Score is a transparent triage aid (HGSOC specificity, early-detection relevance, comparator quality, validation strength, clinical feasibility, recency) — read the original abstract before any research decision.
+  The app runs locally on your machine only; saved/read state stays in your local data folder.
+</footer>
+<div class="modal" id="modal"><div class="modal-box" id="modalBox"></div></div>
+<script>
+'use strict';
+const TIER_LABEL={landmark:'Landmark — field-changing',important:'Important',watch:'Watch',background:'Background'};
+const VIEWS=[['signals','★ Top Signals'],['trends','📈 Field Direction & Hotspots'],['all','All New'],['genes','Genes & Pathways'],['pipeline','Treatments & Trials'],['glossary','New Terms'],['branches','Emerging Branches'],['map','Field Map'],['synthesis','Weekly / Monthly Synthesis'],['saved','Saved']];
+let DATA=null, view='signals';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function domainName(id){const d=(DATA.domains||[]).find(x=>x.id===id);return d?d.en:id}
+async function load(refresh){
+  $('view').innerHTML='<div class="empty">'+(refresh?'Refreshing from live sources':'Loading')+'… first load can take up to a minute.</div>';
+  try{
+    const r=await fetch('/api/data'+(refresh?'?refresh=1':'')); DATA=await r.json();
+    renderChrome(); render();
+  }catch(e){ $('view').innerHTML='<div class="empty">Failed to load: '+esc(e.message)+'</div>'; }
+}
+function renderChrome(){
+  const items=DATA.items||[];
+  const lm=items.filter(i=>i.tier==='landmark').length, imp=items.filter(i=>i.tier==='important').length;
+  const trials=items.filter(i=>i.source==='clinicaltrials').length;
+  const when=DATA.fetchedAt?new Date(DATA.fetchedAt).toLocaleString('en-GB'):'—';
+  $('stats').innerHTML=
+    `<div class="stat"><b>${items.length}</b>tracked items</div>`+
+    `<div class="stat"><b>${lm+imp}</b>important-or-higher signals</div>`+
+    `<div class="stat"><b>${trials}</b>clinical trials</div>`+
+    `<div class="stat"><b>12</b>domains covered</div>`+
+    `<div class="stat"><b style="font-size:14px;padding-top:8px">${esc(when)}</b>last updated</div>`;
+  let note='';
+  if(DATA.usedSeed) note='Internet/sources unreachable right now — showing verified, dated fallback data. Press “Refresh now” once you are back online.';
+  else if(DATA.stale) note='Live refresh failed — showing the last locally cached copy.';
+  else if(DATA.errors&&DATA.errors.length) note='Some sources did not respond ('+DATA.errors.length+') — showing what arrived successfully.';
+  $('notice').innerHTML=note?`<div class="notice">${esc(note)}</div>`:'';
+  $('tabs').innerHTML=VIEWS.map(([id,label])=>`<button data-view="${id}" class="${view===id?'active':''}">${label}</button>`).join('');
+  document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{view=b.dataset.view;renderChrome();render();});
+  const sel=$('domainFilter'); const cur=sel.value;
+  sel.innerHTML='<option value="">All domains (12)</option>'+DATA.domains.map(d=>`<option value="${d.id}">${esc(d.en)}</option>`).join('');
+  sel.value=cur;
+}
+function filtered(items){
+  const q=$('q').value.trim().toLowerCase(), dom=$('domainFilter').value, tier=$('tierFilter').value;
+  let out=items.filter(i=>{
+    if(dom&&!i.domains.includes(dom))return false;
+    if(tier&&i.tier!==tier)return false;
+    if(q){const hay=(i.title+' '+(i.abstract||'')+' '+Object.values(i.entities||{}).flat().join(' ')).toLowerCase();if(!hay.includes(q))return false;}
+    return true;
+  });
+  out.sort($('sortBy').value==='date'?(a,b)=>(b.date||'').localeCompare(a.date||''):(a,b)=>b.score-a.score||(b.date||'').localeCompare(a.date||''));
+  return out;
+}
+function card(i){
+  const st=DATA.state||{saved:{},read:{}};
+  const saved=!!st.saved[i.id], read=!!st.read[i.id];
+  return `<article class="card ${read?'read':''}">
+    <div class="badges"><span class="badge ${i.tier}">${TIER_LABEL[i.tier]}</span>${i.domains.map(d=>`<span class="badge">${esc(domainName(d))}</span>`).join('')}</div>
+    <h3>${esc(i.title)}</h3>
+    <div class="meta">${esc(i.date||'')} · <span class="en">${esc(i.journal||i.source)}</span> · ${esc(i.evidence||'')}</div>
+    <div class="score"><b>${i.score}/100</b><div class="scorebar"><i style="width:${i.score}%"></i></div><span class="meta">Signal Score</span></div>
+    ${i.numbers&&i.numbers.length?`<div class="numbers">${i.numbers.map(esc).join(' · ')}</div>`:''}
+    <div class="why">${esc(i.why||'')}</div>
+    ${i.flags&&i.flags.length?`<div class="badges">${i.flags.map(f=>`<span class="badge flag">⚠ ${esc(f.label)}</span>`).join('')}</div>`:''}
+    <div class="actions">
+      <button onclick="openItem('${i.id}')">Details & scoring</button>
+      <button onclick="toggleState('saved','${i.id}')">${saved?'★ Saved':'☆ Save'}</button>
+      <button onclick="toggleState('read','${i.id}')">${read?'Read ✓':'Mark as read'}</button>
+      <a href="${esc(i.url)}" target="_blank" rel="noopener"><button>Source ↗</button></a>
+    </div></article>`;
+}
+function listView(items,emptyMsg){
+  const out=filtered(items);
+  $('view').innerHTML=out.length?`<div class="grid">${out.map(card).join('')}</div>`:`<div class="empty">${emptyMsg}</div>`;
+}
+function aggregate(kind){
+  const map=new Map();
+  for(const i of DATA.items)for(const e of (i.entities[kind]||[])){
+    if(!map.has(e))map.set(e,[]);map.get(e).push(i);
+  }
+  return [...map.entries()].sort((a,b)=>b[1].length-a[1].length||Math.max(...b[1].map(x=>x.score))-Math.max(...a[1].map(x=>x.score)));
+}
+function entityTable(kind,title){
+  const rows=aggregate(kind).slice(0,60).map(([name,items])=>{
+    const latest=items.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0];
+    const best=Math.max(...items.map(x=>x.score));
+    return `<tr><td class="en"><b>${esc(name)}</b></td><td>${items.length}</td><td>${best}/100</td>
+      <td>${esc(latest.date||'')}</td><td><a href="#" onclick="searchFor('${esc(name)}');return false;">Show items</a></td></tr>`;
+  }).join('');
+  return `<section class="panel"><h2>${title}</h2><table><tr><th>Entity</th><th>Items</th><th>Top score</th><th>Latest</th><th></th></tr>${rows||'<tr><td colspan="5">No data yet</td></tr>'}</table></section>`;
+}
+window.searchFor=name=>{$('q').value=name;view='all';renderChrome();render();};
+/* ===== Field direction & hotspots — pure SVG/CSS charts from DATA.items ===== */
+const TIER_COLOR={landmark:'#f59e0b',important:'#2dd4bf',watch:'#60a5fa',background:'#94a3b8'};
+const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:0;
+const isImp=i=>i.tier==='landmark'||i.tier==='important';
+const enc=s=>encodeURIComponent(String(s));
+function domainMomentum(items){
+  const rows=DATA.domains.map(d=>{
+    const inD=items.filter(i=>(i.domains||[]).includes(d.id));
+    const imp=inD.filter(isImp).length;
+    return {d,n:inD.length,imp,avgScore:avg(inD.map(i=>i.score||0)),momentum:inD.length+2*imp};
+  }).sort((a,b)=>b.momentum-a.momentum||b.avgScore-a.avgScore);
+  const max=Math.max(1,...rows.map(r=>r.n));
+  const bars=rows.map(r=>`<div class="bar-row" title="${esc(r.d.en)}: ${r.n} items, ${r.imp} important-or-higher, average Signal Score ${r.avgScore.toFixed(0)}/100">
+    <div>${esc(r.d.en)}</div>
+    <div class="bar-track"><i class="bar-imp" style="width:${(r.imp/max*100).toFixed(1)}%"></i><i class="bar-rest" style="width:${((r.n-r.imp)/max*100).toFixed(1)}%"></i></div>
+    <div class="bar-meta">${r.n} items · ${r.imp} important+ (${r.n?Math.round(r.imp/r.n*100):0}%) · avg ${r.avgScore.toFixed(0)}/100</div></div>`).join('');
+  return `<section class="panel"><h2>🧭 Momentum across the 12 domains — where is the action?</h2>
+    <p class="chart-note">How to read: bar length = tracked items in the domain; green segment = important-or-higher (Landmark/Important). Ranked by a transparent formula: momentum = items + 2 × important-or-higher, so active domains with strong signals lead. One item can belong to several domains.</p>
+    <div class="legend"><span><i style="background:var(--accent)"></i>Important-or-higher</span><span><i style="background:#33507e"></i>Remaining items</span></div>
+    ${bars}</section>`;
+}
+function weeklyTrend(items){
+  const DAY=86400000, now=Date.now(), WEEKS=12;
+  const buckets=Array.from({length:WEEKS},()=>({papers:0,trials:0}));
+  for(const i of items){
+    const t=new Date(i.date).getTime(); if(!isFinite(t))continue;
+    const age=Math.floor((now-t)/DAY); if(age<0||age>=WEEKS*7)continue;
+    const b=buckets[WEEKS-1-Math.floor(age/7)];
+    if(i.source==='clinicaltrials')b.trials++; else b.papers++;
+  }
+  const max=Math.max(1,...buckets.map(b=>b.papers+b.trials));
+  const W=720,H=240,ml=34,mr=10,mt=14,mb=34,cw=W-ml-mr,ch=H-mt-mb,bw=cw/WEEKS;
+  let svg='';
+  for(const gy of [0,.5,1]){const y=mt+ch*(1-gy);svg+=`<line x1="${ml}" y1="${y}" x2="${W-mr}" y2="${y}" stroke="#2a3752" stroke-width="1"/><text x="${ml-5}" y="${y+4}" text-anchor="end">${Math.round(max*gy)}</text>`;}
+  buckets.forEach((b,idx)=>{
+    const x=ml+idx*bw+3,w=bw-6;
+    const hp=b.papers/max*ch, ht=b.trials/max*ch, y0=mt+ch;
+    const start=new Date(now-(WEEKS-idx)*7*DAY);
+    const label=`${start.getDate()}/${start.getMonth()+1}`;
+    svg+=`<rect x="${x}" y="${y0-hp}" width="${w}" height="${hp}" fill="#2dd4bf" rx="2"><title>Week of ${label}: ${b.papers} papers, ${b.trials} trials</title></rect>`;
+    svg+=`<rect x="${x}" y="${y0-hp-ht}" width="${w}" height="${ht}" fill="#f59e0b" rx="2"><title>Week of ${label}: ${b.papers} papers, ${b.trials} trials</title></rect>`;
+    if(b.papers+b.trials)svg+=`<text x="${x+w/2}" y="${y0-hp-ht-4}" text-anchor="middle">${b.papers+b.trials}</text>`;
+    svg+=`<text x="${x+w/2}" y="${H-12}" text-anchor="middle">${label}</text>`;
+  });
+  const totP=buckets.reduce((s,b)=>s+b.papers,0), totT=buckets.reduce((s,b)=>s+b.trials,0);
+  return `<section class="panel"><h2>📅 Activity over the last 12 weeks — papers vs clinical trials</h2>
+    <p class="chart-note">Each column is one week (start date day/month below), oldest left to newest right. In this period: ${totP} papers and ${totT} clinical trials in the tracked sample. Trial dates are registration/start dates from ClinicalTrials.gov, so do not compare the two rhythms literally.</p>
+    <div class="legend"><span><i style="background:#2dd4bf"></i>Papers (Europe PMC)</span><span><i style="background:#f59e0b"></i>Clinical trials (ClinicalTrials.gov)</span></div>
+    <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Column chart of activity over the last 12 weeks">${svg}</svg></section>`;
+}
+function hotspotPanel(kind,title){
+  const top=aggregate(kind).slice(0,8);
+  const max=Math.max(1,...top.map(([,l])=>l.length));
+  const rows=top.map(([name,list])=>{
+    const a=avg(list.map(i=>i.score||0));
+    const alpha=(0.3+0.7*a/100).toFixed(2);
+    return `<button class="hot-row" onclick="searchFor(decodeURIComponent('${enc(name)}'))" title="Show items for ${esc(name)}">
+      <span class="en"><b>${esc(name)}</b></span>
+      <span class="hot-track"><i style="width:${(list.length/max*100).toFixed(1)}%;background:rgba(45,212,191,${alpha})"></i></span>
+      <span class="bar-meta">${list.length} mentions · avg ${a.toFixed(0)}/100</span></button>`;
+  }).join('');
+  return `<section class="panel"><h2>${title}</h2>
+    <p class="chart-note">Bar length = mentions; colour intensity = average Signal Score. Click any row to show its items.</p>
+    ${rows||'<p class="chart-note">No data yet.</p>'}</section>`;
+}
+function tierDonut(items){
+  const tiers=['landmark','important','watch','background'];
+  const counts=tiers.map(t=>items.filter(i=>i.tier===t).length);
+  const total=Math.max(1,items.length), R=70, C=2*Math.PI*R;
+  let off=0, arcs='';
+  tiers.forEach((t,idx)=>{
+    const frac=counts[idx]/total, len=frac*C;
+    if(counts[idx])arcs+=`<circle cx="90" cy="90" r="${R}" fill="none" stroke="${TIER_COLOR[t]}" stroke-width="26"
+      stroke-dasharray="${Math.max(0,len-2)} ${C-len+2}" stroke-dashoffset="${-off}" transform="rotate(-90 90 90)"><title>${TIER_LABEL[t]}: ${counts[idx]}</title></circle>`;
+    off+=len;
+  });
+  const legend=tiers.map((t,idx)=>`<div><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${TIER_COLOR[t]};margin-inline-end:6px"></span>${TIER_LABEL[t]} — <b>${counts[idx]}</b> (${Math.round(counts[idx]/total*100)}%)</div>`).join('');
+  return `<section class="panel"><h2>🎚 Importance-tier distribution</h2>
+    <p class="chart-note">How much of the sample is strong signal vs background? A measure of field noise as it reaches you.</p>
+    <div class="donut-wrap"><svg width="180" height="180" viewBox="0 0 180 180" role="img" aria-label="Donut chart of importance-tier distribution">${arcs}
+    <text x="90" y="86" text-anchor="middle" style="fill:var(--text);font-size:22px;font-weight:700">${items.length}</text>
+    <text x="90" y="106" text-anchor="middle" style="fill:var(--muted);font-size:11px">tracked items</text></svg>
+    <div>${legend}</div></div></section>`;
+}
+function scoreScatter(items){
+  const pts=items.map(i=>({i,t:new Date(i.date).getTime()})).filter(p=>isFinite(p.t));
+  if(!pts.length)return '';
+  const W=720,H=300,ml=40,mr=14,mt=14,mb=36,cw=W-ml-mr,ch=H-mt-mb;
+  const tMin=Math.min(...pts.map(p=>p.t)), tMax=Math.max(...pts.map(p=>p.t),tMin+86400000);
+  const X=t=>ml+(t-tMin)/(tMax-tMin)*cw, Y=s=>mt+ch*(1-(s||0)/100);
+  let svg='';
+  for(const gy of [0,25,50,75,100]){const y=Y(gy);svg+=`<line x1="${ml}" y1="${y}" x2="${W-mr}" y2="${y}" stroke="#2a3752"/><text x="${ml-5}" y="${y+4}" text-anchor="end">${gy}</text>`;}
+  for(let k=0;k<=4;k++){const t=tMin+(tMax-tMin)*k/4,d=new Date(t);
+    svg+=`<text x="${X(t)}" y="${H-12}" text-anchor="middle">${d.getDate()}/${d.getMonth()+1}/${String(d.getFullYear()).slice(2)}</text>`;}
+  svg+=pts.map(({i,t})=>`<circle cx="${X(t).toFixed(1)}" cy="${Y(i.score).toFixed(1)}" r="4.5" fill="${TIER_COLOR[i.tier]||'#94a3b8'}" fill-opacity="0.85" style="cursor:pointer" onclick="openItem(decodeURIComponent('${enc(i.id)}'))"><title>${esc(i.title)} — ${i.score}/100 · ${esc(i.date||'')}</title></circle>`).join('');
+  const legend=Object.keys(TIER_COLOR).map(t=>`<span><i style="background:${TIER_COLOR[t]};border-radius:50%"></i>${TIER_LABEL[t]}</span>`).join('');
+  return `<section class="panel"><h2>🎯 Signal Score vs recency</h2>
+    <p class="chart-note">Each point is an item: right = newer, up = stronger signal. High points on the right are what to read first. Click any point for details.</p>
+    <div class="legend">${legend}</div>
+    <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Scatter plot of Signal Score vs date">${svg}</svg></section>`;
+}
+function hypePanel(items){
+  const flagged=items.filter(i=>i.flags&&i.flags.length);
+  const pct=items.length?Math.round(flagged.length/items.length*100):0;
+  const byFlag=new Map();
+  for(const i of flagged)for(const f of i.flags)byFlag.set(f.label,(byFlag.get(f.label)||0)+1);
+  const rows=[...byFlag.entries()].sort((a,b)=>b[1]-a[1]);
+  const max=Math.max(1,...rows.map(r=>r[1]));
+  const bars=rows.map(([name,n])=>`<div class="bar-row"><div>⚠ ${esc(name)}</div>
+    <div class="bar-track"><i style="width:${(n/max*100).toFixed(1)}%;background:var(--danger)"></i></div>
+    <div class="bar-meta">${n} items</div></div>`).join('');
+  return `<section class="panel"><h2>🚩 Hype vs substance — red flags</h2>
+    <p class="chart-note"><b>${flagged.length} of ${items.length} items (${pct}%)</b> carry at least one red flag (healthy-controls-only comparison, internal validation only, preprint, suspiciously high AUC…). A flag does not mean the paper is bad; it means read cautiously and do not build on it before external validation.</p>
+    ${bars||'<p class="chart-note">No red flags in the current sample.</p>'}</section>`;
+}
+function quickRead(items){
+  const DAY=86400000, now=Date.now();
+  const domRows=DATA.domains.map(d=>{const inD=items.filter(i=>(i.domains||[]).includes(d.id));
+    return {en:d.en,n:inD.length,mom:inD.length+2*inD.filter(isImp).length};}).sort((a,b)=>b.mom-a.mom);
+  const topEnt=kind=>{const a=aggregate(kind)[0];return a?`<span class="en"><b>${esc(a[0])}</b></span> (${a[1].length} mentions)`:'—';};
+  const recent=items.filter(i=>now-new Date(i.date).getTime()<=28*DAY).length;
+  const prior=items.filter(i=>{const age=now-new Date(i.date).getTime();return age>28*DAY&&age<=56*DAY;}).length;
+  const trend=prior===0?'Not enough prior period for comparison yet'
+    :recent>prior*1.2?`Activity is rising: ${recent} items in the last 4 weeks vs ${prior} in the four weeks before`
+    :recent<prior*0.8?`Activity is quieter: ${recent} items in the last 4 weeks vs ${prior} before`
+    :`Activity is broadly stable: ${recent} items in the last 4 weeks vs ${prior} before`;
+  const impN=items.filter(isImp).length;
+  return `<section class="panel"><h2>⚡ Quick read — where the field is heading now</h2>
+    <p>Strongest momentum is currently in <b>${esc(domRows[0]?domRows[0].en:'—')}</b> (${domRows[0]?domRows[0].n:0} items), followed by <b>${esc(domRows[1]?domRows[1].en:'—')}</b> then <b>${esc(domRows[2]?domRows[2].en:'—')}</b>.
+    Leading hotspots: gene/pathway ${topEnt('genes')}, drug ${topEnt('drugs')}, method ${topEnt('methods')}, term ${topEnt('terms')}.
+    ${trend}. Important-or-higher signals: ${impN} of ${items.length} (${items.length?Math.round(impN/items.length*100):0}%).</p>
+    <p class="chart-note">Methodological note: this reads the tracked-source sample (Europe PMC + ClinicalTrials.gov), best-effort — not a census of the whole field; small counts are noisy, and one week or one paper can move the picture. Compare direction across successive refreshes before concluding.</p></section>`;
+}
+function trendsView(items){
+  if(!items.length)return '<div class="empty">No data yet — press “Refresh now from sources”.</div>';
+  return quickRead(items)+domainMomentum(items)+weeklyTrend(items)+
+    `<div class="charts-2col">${hotspotPanel('genes','🧬 Gene & pathway hotspots')}${hotspotPanel('drugs','💊 Drug & treatment hotspots')}</div>`+
+    `<div class="charts-2col">${hotspotPanel('methods','🔬 Method & technology hotspots')}${hotspotPanel('terms','📖 Term hotspots')}</div>`+
+    `<div class="charts-2col">${tierDonut(items)}${hypePanel(items)}</div>`+
+    scoreScatter(items);
+}
+function render(){
+  if(!DATA)return;
+  const items=DATA.items||[];
+  $('controls').style.display=['signals','all','saved'].includes(view)?'flex':'none';
+  if(view==='signals')return listView(items.filter(i=>['landmark','important'].includes(i.tier)),'No matching important signals — try “All New” or widen the filters.');
+  if(view==='trends'){$('view').innerHTML=trendsView(items);return;}
+  if(view==='all')return listView(items,'No matching items.');
+  if(view==='saved')return listView(items.filter(i=>DATA.state.saved[i.id]),'Nothing saved yet — press ☆ Save on any item.');
+  if(view==='genes'){
+    $('view').innerHTML=entityTable('genes','🧬 Gene & Pathway Watch — most present genes & pathways')+entityTable('methods','🔬 Tracked methods & technologies');
+    return;
+  }
+  if(view==='pipeline'){
+    const trials=items.filter(i=>i.source==='clinicaltrials');
+    $('view').innerHTML=entityTable('drugs','💊 Most present drugs & treatments')+
+      `<section class="panel"><h2>🧪 Latest clinical trials (${trials.length})</h2></section>`+
+      `<div class="grid">${trials.slice(0,40).map(card).join('')||'<div class="empty">No trials loaded</div>'}</div>`;
+    return;
+  }
+  if(view==='glossary'){
+    const seen=aggregate('terms');
+    $('view').innerHTML='<section class="panel"><h2>📖 Terms you should know</h2>'+
+      DATA.glossary.map(g=>`<p><b class="en">${esc(g.term)}</b> — ${esc(g.text)}</p>`).join('')+'</section>'+
+      entityTable('terms','Terms appearing in the latest items');
+    return;
+  }
+  if(view==='branches'){
+    $('view').innerHTML='<div class="grid">'+DATA.branches.map(b=>
+      `<article class="card"><div class="badges"><span class="badge important">${esc(b.maturity)}</span></div>
+       <h3>${esc(b.name)}</h3><div class="why">${esc(b.text)}</div></article>`).join('')+'</div>';
+    return;
+  }
+  if(view==='map'){
+    const rows=DATA.domains.map(d=>{
+      const inD=items.filter(i=>i.domains.includes(d.id));
+      const top=inD.slice().sort((a,b)=>b.score-a.score)[0];
+      return `<tr><td><b>${esc(d.en)}</b></td><td>${inD.length}</td>
+        <td>${inD.filter(i=>['landmark','important'].includes(i.tier)).length}</td>
+        <td class="en">${top?`<a href="${esc(top.url)}" target="_blank" rel="noopener">${esc(top.title.slice(0,110))}…</a> (${top.score}/100)`:'—'}</td></tr>`;
+    }).join('');
+    $('view').innerHTML=`<section class="panel"><h2>🗺 Field map — the 12 domains</h2>
+      <table><tr><th>Domain</th><th>Items</th><th>Important+</th><th>Strongest current signal</th></tr>${rows}</table></section>`;
+    return;
+  }
+  if(view==='synthesis'){
+    const now=Date.now();
+    const inDays=n=>items.filter(i=>now-new Date(i.date).getTime()<=n*86400000);
+    const block=(title,list)=>{
+      const top=list.slice().sort((a,b)=>b.score-a.score).slice(0,5);
+      const flagged=list.filter(i=>i.flags&&i.flags.length).length;
+      return `<section class="panel"><h2>${title}</h2>
+        <p>${list.length} new items · ${list.filter(i=>['landmark','important'].includes(i.tier)).length} important-or-higher · ${flagged} with red flags (possible hype).</p>
+        ${top.map(i=>`<p>★ <b>${i.score}/100</b> <span class="en"><a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a></span><br><span class="meta">${esc(i.date)} · ${esc(domainName(i.domains[0]))}${i.flags.length?' · ⚠ '+i.flags.map(f=>esc(f.label)).join('; '):''}</span></p>`).join('')||'<p>Nothing new in this period.</p>'}
+        </section>`;
+    };
+    $('view').innerHTML=block('🗓 Last 7 days — what changed?',inDays(7))+
+      block('🗓 Last 30 days — the overall direction',inDays(30))+
+      `<section class="panel"><h2>🎯 Research opportunities</h2>
+       <p>Focus on biomarker signals with benign controls and external/prospective validation; examine any new dataset under “Datasets & Tools” as an independent validation opportunity, and treat any AI model without external validation as a hypothesis, not a result.</p></section>`;
+    return;
+  }
+}
+window.openItem=id=>{
+  const i=DATA.items.find(x=>x.id===id);if(!i)return;
+  $('modalBox').innerHTML=`
+    <div class="badges"><span class="badge ${i.tier}">${TIER_LABEL[i.tier]}</span>${i.domains.map(d=>`<span class="badge">${esc(domainName(d))}</span>`).join('')}</div>
+    <h2>${esc(i.title)}</h2>
+    <p class="meta">${esc(i.date||'')} · <span class="en">${esc(i.journal||'')}</span> · <span class="en">${esc(i.authors||'')}</span></p>
+    <p><b>Evidence level:</b> ${esc(i.evidence||'')} · <b>Signal Score:</b> ${i.score}/100</p>
+    <table>${(i.breakdown||[]).map(p=>`<tr><td>${esc(p.label)}</td><td>${p.pts}/${p.max}</td></tr>`).join('')}</table>
+    ${i.numbers&&i.numbers.length?`<p class="numbers">${i.numbers.map(esc).join(' · ')}</p>`:''}
+    <p class="why"><b>Why it matters:</b> ${esc(i.why||'')}</p>
+    ${i.flags&&i.flags.length?`<p>${i.flags.map(f=>`<span class="badge flag">⚠ ${esc(f.label)}</span>`).join(' ')}</p>`:''}
+    <p class="meta">Entities: <span class="en">${esc([...(i.entities.genes||[]),...(i.entities.drugs||[]),...(i.entities.methods||[])].join(', ')||'—')}</span></p>
+    <h3>Original abstract</h3><div class="abstract">${esc(i.abstract||'No abstract available in the source.')}</div>
+    <p style="margin-top:16px"><a href="${esc(i.url)}" target="_blank" rel="noopener"><button class="primary">Open original source ↗</button></a>
+    <button onclick="document.getElementById('modal').classList.remove('open')">Close</button></p>`;
+  $('modal').classList.add('open');
+};
+$('modal').addEventListener('click',e=>{if(e.target.id==='modal')$('modal').classList.remove('open');});
+window.toggleState=async(kind,id)=>{
+  DATA.state[kind][id]=!DATA.state[kind][id];
+  if(!DATA.state[kind][id])delete DATA.state[kind][id];
+  render();
+  try{await fetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(DATA.state)});}catch(e){}
+};
+['q','domainFilter','tierFilter','sortBy'].forEach(id=>$(id).addEventListener('input',render));
+$('refreshBtn').onclick=()=>load(true);
+load(false);
+</script>
+<script>
+(function(){
+  var st=document.getElementById('updateStatus'),chk=document.getElementById('updateCheckBtn'),ins=document.getElementById('updateInstallBtn');
+  if(!window.radarUpdate){st.textContent='Automatic updates are available in the installed Windows app.';chk.disabled=true;return;}
+  window.radarUpdate.onStatus(function(m){
+    if(m.state==='checking')st.textContent='Checking for updates…';
+    else if(m.state==='available')st.textContent='Update v'+m.version+' available — downloading in the background…';
+    else if(m.state==='downloading')st.textContent='Downloading update… '+Math.round(m.percent||0)+'%';
+    else if(m.state==='ready'){st.textContent='Update v'+m.version+' is ready to install.';ins.style.display='';}
+    else if(m.state==='none')st.textContent='You are on the latest version.';
+    else if(m.state==='error')st.textContent='Could not check for updates right now (check your connection).';
+  });
+  chk.onclick=function(){window.radarUpdate.check();};
+  ins.onclick=function(){window.radarUpdate.install();};
+})();
+</script>
+</body>
+</html>
