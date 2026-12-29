@@ -1,0 +1,77 @@
+name: Build and release Windows installer
+
+# Builds the NSIS installer on a Windows runner and publishes a GitHub
+# Release (installer + latest.yml + blockmap) that electron-updater reads.
+# Runs when package.json changes on main (i.e. a version bump) or manually.
+on:
+  push:
+    branches: [main]
+    paths: ['package.json']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Read version
+        id: ver
+        shell: bash
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Check whether this release already exists
+        id: exists
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "v${{ steps.ver.outputs.version }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install dependencies
+        if: steps.exists.outputs.exists == 'false'
+        run: npm ci
+      - name: Generate app icon
+        if: steps.exists.outputs.exists == 'false'
+        shell: bash
+        run: |
+          pip install --quiet pillow
+          python - <<'PYEOF'
+          from PIL import Image, ImageDraw
+          import os
+          S=512
+          img=Image.new('RGBA',(S,S),(15,20,32,255))
+          d=ImageDraw.Draw(img)
+          cx=cy=S//2
+          for r,c,w in [(200,(45,212,191),10),(140,(45,212,191),8),(80,(245,158,11),8)]:
+              d.ellipse([cx-r,cy-r,cx+r,cy+r],outline=c+(255,),width=w)
+          d.line([cx,cy,cx+150,cy-150],fill=(45,212,191,255),width=12)
+          d.ellipse([cx+120,cy-120,cx+160,cy-80],fill=(251,113,133,255))
+          d.ellipse([cx-16,cy-16,cx+16,cy+16],fill=(238,242,248,255))
+          os.makedirs('build',exist_ok=True)
+          img.save('build/icon.png')
+          img.save('build/icon.ico',sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])
+          PYEOF
+      - name: Build NSIS installer
+        if: steps.exists.outputs.exists == 'false'
+        run: npx electron-builder --win nsis --publish never
+      - name: Publish release
+        if: steps.exists.outputs.exists == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v${{ steps.ver.outputs.version }}" \
+            dist/HGSOC-Field-Radar-Setup-${{ steps.ver.outputs.version }}.exe \
+            dist/HGSOC-Field-Radar-Setup-${{ steps.ver.outputs.version }}.exe.blockmap \
+            dist/latest.yml \
+            --title "HGSOC Field Radar v${{ steps.ver.outputs.version }}" \
+            --notes "Native Windows window app (no browser, no Console) with automatic updates via GitHub Releases. Unsigned installer: Windows SmartScreen may warn on first run (More info -> Run anyway). Data sources: Europe PMC and ClinicalTrials.gov; saved/read state stays local under %LOCALAPPDATA%\\HGSOCFieldRadar."
