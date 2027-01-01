@@ -12,6 +12,12 @@ field-direction / hotspots charts tab, a Period Trends tab comparing
 domain share over the last 1 / 3 / 5 years (publication activity, not
 importance), and a Scientific Impact layer (OpenAlex citations per
 year since publication, kept separate from the Signal Score).
+Since v2.1.3 every section carries a short plain-language
+"How to read this" note explaining what its numbers mean, what
+conclusion they do and do not support, and the key caveats
+(tracked sample vs whole field, publication activity vs scientific
+importance, citation lag, overlapping domain shares, tier
+thresholds, penalties/caps, and trial last-updated dates).
 
 
 
