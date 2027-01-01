@@ -21,9 +21,9 @@ conclusion they do and do not support, and the key caveats
 (tracked sample vs whole field, publication activity vs scientific
 importance, citation lag, overlapping domain shares, tier
 thresholds, penalties/caps, and trial last-updated dates). v2.2.0 is a
-hybrid GUI redesign: a Linear-style dark app shell and information
+hybrid GUI redesign: a dense professional dark app shell and information
 density (grouped sidebar with count badges and source status, design
-tokens, tabular numbers) with an Elicit-style structured paper table
+tokens, tabular numbers) with a structured paper table
 (sortable by score, date and citations/year; card view toggle) and a
 slide-in detail panel with scoring-breakdown bars, plus an optional
 light theme (toggle in the sidebar, persisted, follows the system
