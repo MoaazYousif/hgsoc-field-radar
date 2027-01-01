@@ -17,7 +17,7 @@ Since v2.1.3 every section carries a short plain-language
 conclusion they do and do not support, and the key caveats
 (tracked sample vs whole field, publication activity vs scientific
 importance, citation lag, overlapping domain shares, tier
-thresholds, penalties/caps, and trial last-updated dates).
+thresholds, penalties/caps, and trial last-updated dates). v2.1.4 adds a professional interface polish: refined dark palette, clearer hierarchy, stat cards, tab/filter/card/table styling, focus and hover states, and responsive layout.
 
 
 
