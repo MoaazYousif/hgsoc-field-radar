@@ -17,7 +17,17 @@ Since v2.1.3 every section carries a short plain-language
 conclusion they do and do not support, and the key caveats
 (tracked sample vs whole field, publication activity vs scientific
 importance, citation lag, overlapping domain shares, tier
-thresholds, penalties/caps, and trial last-updated dates). v2.1.4 adds a professional interface polish: refined dark palette, clearer hierarchy, stat cards, tab/filter/card/table styling, focus and hover states, and responsive layout.
+thresholds, penalties/caps, and trial last-updated dates). v2.2.0 is a
+hybrid GUI redesign: a Linear-style dark app shell and information
+density (grouped sidebar with count badges and source status, design
+tokens, tabular numbers) with an Elicit-style structured paper table
+(sortable by score, date and citations/year; card view toggle) and a
+slide-in detail panel with scoring-breakdown bars, plus an optional
+light theme (toggle in the sidebar, persisted, follows the system
+preference first), a Ctrl+K command palette (views, genes, drugs,
+terms, papers and actions), and polished charts with direct labels.
+Shortcuts: Ctrl+K palette, Ctrl+R refresh, Ctrl+F search,
+Ctrl+1..9,0 switch view, Esc closes the detail panel/palette.
 
 
 
@@ -39,12 +49,20 @@ samples, proof-of-concept/preclinical work, and reviews/opinions/case
 reports/qualitative studies are penalised or capped, with every penalty
 and cap shown in the item breakdown. Translation badges (FDA/approval/
 guideline/Phase III) describe the item itself, never mere mentions
-inside a review. Regression tests: `node --test test/scoring.test.js`. When a new
+inside a review. Regression tests: `node --test test/scoring.test.js test/update-banner.test.js test/gui.test.js`. When a new
 version is available the app shows a prominent in-app banner (current
 vs new version), again when the update has downloaded and is ready to
-install, plus a native Windows notification on download; dismissing the
-banner for a version stops it reappearing for that version/state, while
-the update bar and install-on-quit remain.
+install, plus a native Windows notification when an update becomes
+available and again when it is ready (once per version/state; clicking
+it focuses the app). The sidebar has a "Send test notification"
+button to verify Windows toasts immediately. If no toast appears,
+enable notifications in Windows Settings > System > Notifications >
+HGSOC Field Radar — Focus Assist / Do not disturb can also block
+toasts, and no app code can override Windows settings; the in-app
+banner still shows regardless. Dismissing the banner for a version
+stops it reappearing for that version/state, while the update bar and
+install-on-quit remain. Updater/notification events are logged
+locally (no personal data) to `update.log` in the app data folder.
 
 
 - The app runs a local server bound only to `127.0.0.1` (ephemeral port)

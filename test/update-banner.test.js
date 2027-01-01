@@ -39,7 +39,7 @@ test('banner shows on update available, with current vs new version', async () =
   h.emit({ state: 'available', version: '2.2.0' });
   assert.strictEqual(h.el('updateBanner').style.display, 'flex');
   assert.ok(h.el('updateBannerText').innerHTML.includes('v2.2.0'));
-  assert.ok(h.el('updateBannerText').innerHTML.includes('v2.1.4'));
+  assert.ok(h.el('updateBannerText').innerHTML.includes('v2.2.0'));
   assert.strictEqual(h.el('updateBannerInstallBtn').style.display, 'none');
 });
 

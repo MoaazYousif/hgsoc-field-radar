@@ -1,6 +1,6 @@
 {
   "name": "hgsoc-field-radar",
-  "version": "2.1.4",
+  "version": "2.2.0",
   "description": "High-Grade Serous Ovarian Cancer (HGSOC) Field Radar - comprehensive ovarian cancer / high-grade serous ovarian cancer research intelligence (native Windows app, local-only data)",
   "main": "electron/main.js",
   "author": "Moaaz Yousif",
@@ -56,6 +56,12 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "HGSOC Field Radar"
-    }
+    },
+    "extraResources": [
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
+      }
+    ]
   }
 }
