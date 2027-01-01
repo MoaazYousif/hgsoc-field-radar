@@ -89,8 +89,13 @@ svg.chart text{font-size:11.5px}
   <p class="sub">Comprehensive tracking of every domain in the field: discoveries, genes, biomarkers, AI, treatments and trials, new terms and emerging branches — expert-tiered and weighted toward early detection of HGSOC with rigorous external validation.</p>
   <div class="stats" id="stats"></div>
   <div id="notice"></div>
+  <div id="updateBanner" role="alert" style="display:none;gap:12px;flex-wrap:wrap;align-items:center;margin:0 0 14px;padding:14px 16px;background:linear-gradient(90deg,rgba(45,212,191,.18),rgba(245,158,11,.14));border:2px solid var(--accent);border-radius:12px;font-size:15px">
+    <span id="updateBannerText" style="flex:1;min-width:260px"></span>
+    <button id="updateBannerInstallBtn" class="primary" style="display:none">Restart and install</button>
+    <button id="updateBannerDismissBtn">Dismiss</button>
+  </div>
   <div id="updateBar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 14px;padding:10px 14px;background:var(--card);border:1px solid var(--border);border-radius:12px;font-size:14px">
-    <span>Version <b class="en">v2.1.1</b></span>
+    <span>Version <b class="en">v2.1.2</b></span>
     <span id="updateStatus" style="color:var(--muted)">Automatic updates are enabled via GitHub.</span>
     <button id="updateCheckBtn">Check for updates</button>
     <button id="updateInstallBtn" class="primary" style="display:none">Restart and install</button>
@@ -645,13 +650,48 @@ load(false);
 </script>
 <script>
 (function(){
+  var CURRENT_VERSION='2.1.2';
   var st=document.getElementById('updateStatus'),chk=document.getElementById('updateCheckBtn'),ins=document.getElementById('updateInstallBtn');
+  var banner=document.getElementById('updateBanner'),bannerText=document.getElementById('updateBannerText'),
+      bannerInstall=document.getElementById('updateBannerInstallBtn'),bannerDismiss=document.getElementById('updateBannerDismissBtn');
+  var dismissed=null; // {version, state} persisted via local state API
+  var currentNotice=null;
+  function isDismissed(version,state){
+    return dismissed && dismissed.version===version && dismissed.state===state;
+  }
+  function showBanner(version,state){
+    currentNotice={version:version,state:state};
+    if(isDismissed(version,state)){banner.style.display='none';return;}
+    if(state==='ready'){
+      bannerText.innerHTML='<b>Update v'+version+' is ready</b> — downloaded and waiting. You are on v'+CURRENT_VERSION+'. Restart to install it now, or dismiss and it will install when you quit.';
+      bannerInstall.style.display='';
+    }else{
+      bannerText.innerHTML='<b>A new version is available: v'+version+'</b> (you are on v'+CURRENT_VERSION+'). It is downloading in the background; you will be notified again when it is ready to install.';
+      bannerInstall.style.display='none';
+    }
+    banner.style.display='flex';
+  }
+  bannerDismiss.onclick=function(){
+    if(currentNotice){
+      dismissed=currentNotice;
+      try{fetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({dismissedUpdate:dismissed})});}catch(e){}
+    }
+    banner.style.display='none';
+  };
+  bannerInstall.onclick=function(){if(window.radarUpdate)window.radarUpdate.install();};
+  try{
+    fetch('/api/state').then(function(r){return r.json();}).then(function(s){
+      if(s&&s.dismissedUpdate)dismissed=s.dismissedUpdate;
+      if(currentNotice)showBanner(currentNotice.version,currentNotice.state);
+    }).catch(function(){});
+  }catch(e){}
   if(!window.radarUpdate){st.textContent='Automatic updates are available in the installed Windows app.';chk.disabled=true;return;}
   window.radarUpdate.onStatus(function(m){
-    if(m.state==='checking')st.textContent='Checking for updates…';
-    else if(m.state==='available')st.textContent='Update v'+m.version+' available — downloading in the background…';
-    else if(m.state==='downloading')st.textContent='Downloading update… '+Math.round(m.percent||0)+'%';
-    else if(m.state==='ready'){st.textContent='Update v'+m.version+' is ready to install.';ins.style.display='';}
+    if(m.state==='checking')st.textContent='Checking for updates\u2026';
+    else if(m.state==='available'){st.textContent='Update v'+m.version+' available \u2014 downloading in the background\u2026';showBanner(m.version,'available');}
+    else if(m.state==='downloading')st.textContent='Downloading update\u2026 '+Math.round(m.percent||0)+'%';
+    else if(m.state==='ready'){st.textContent='Update v'+m.version+' is ready to install.';ins.style.display='';showBanner(m.version,'ready');}
     else if(m.state==='none')st.textContent='You are on the latest version.';
     else if(m.state==='error')st.textContent='Could not check for updates right now (check your connection).';
   });

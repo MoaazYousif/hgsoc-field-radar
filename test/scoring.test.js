@@ -63,6 +63,17 @@ test('badge false positive: negated approval mention earns no badge', () => {
   assert.deepStrictEqual(_test.translationSignals(FIXTURES.plcoScreening), []);
 });
 
+test('badge false positive: committee-approved expansion is not drug approval', () => {
+  const item = { source: 'clinicaltrials', phase: '', date: FIXTURES.plcoScreening.date,
+    title: 'Prostate Lung Colorectal and Ovarian (PLCO) Cancer Screening Trial',
+    abstract: 'In 1996 the NCI Executive Committee approved the expansion of the PLCO Trial to collect additional materials. Participants were randomized into screening or usual care arms.' };
+  assert.deepStrictEqual(_test.translationSignals(item), []);
+  const drug = { source: 'europepmc', date: FIXTURES.plcoScreening.date,
+    title: 'FDA approval of a new antibody-drug conjugate in ovarian cancer',
+    abstract: 'The FDA granted accelerated approval for the antibody-drug conjugate for the treatment of platinum-resistant ovarian cancer.' };
+  assert.ok(_test.translationSignals(drug).includes('Approval mentioned'));
+});
+
 test('breakdown shows penalties and caps with reasons', () => {
   const labels = score('lgbmHealthyOnly').breakdown.map(p => p.label).join(' | ');
   assert.ok(/Penalty: healthy controls only/.test(labels));
