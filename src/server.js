@@ -2,7 +2,7 @@
 /*
  * High-Grade Serous Ovarian Cancer (HGSOC) Field Radar — standalone local desktop app.
  * Security posture: binds ONLY to 127.0.0.1; outbound HTTPS only to
- * Europe PMC (www.ebi.ac.uk) and ClinicalTrials.gov; no telemetry,
+ * Europe PMC (www.ebi.ac.uk), ClinicalTrials.gov and OpenAlex (api.openalex.org, citations only); no telemetry,
  * no credentials, no autostart/persistence beyond a local cache+state
  * folder under %LOCALAPPDATA%\HGSOCFieldRadar (Windows).
  */
@@ -14,10 +14,10 @@ const os = require('os');
 const { exec } = require('child_process');
 
 const APP_NAME = 'High-Grade Serous Ovarian Cancer (HGSOC) Field Radar';
-const VERSION = '2.0.2';
+const VERSION = '2.1.0';
 const HOST = '127.0.0.1'; // never bind externally
 const PREFERRED_PORT = 8734;
-const ALLOWED_HOSTS = new Set(['www.ebi.ac.uk', 'clinicaltrials.gov']);
+const ALLOWED_HOSTS = new Set(['www.ebi.ac.uk', 'clinicaltrials.gov', 'api.openalex.org']);
 
 const DATA_DIR = process.env.HGSOC_RADAR_DATA ||
   (process.platform === 'win32' && process.env.LOCALAPPDATA
@@ -26,22 +26,25 @@ const DATA_DIR = process.env.HGSOC_RADAR_DATA ||
 const CACHE_FILE = path.join(DATA_DIR, 'cache.json');
 const STATE_FILE = path.join(DATA_DIR, 'state.json');
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const PERIODS_CACHE_FILE = path.join(DATA_DIR, 'periods-cache.json');
+const PERIODS_TTL_MS = 24 * 60 * 60 * 1000;
 
 /* ---------------- 12 domains ---------------- */
-const OV = '("ovarian cancer" OR "ovarian carcinoma" OR HGSOC OR HGSC OR "high-grade serous" OR "high grade serous")';
+const OV = 'TITLE_ABS:("ovarian cancer" OR "ovarian carcinoma" OR HGSOC OR HGSC OR "high-grade serous" OR "high grade serous")';
+const LIT = '(SRC:MED OR SRC:PMC OR SRC:PPR)'; // literature + preprints only, no patents
 const DOMAINS = [
-  { id: 'biology', en: 'Biology & Origins', q: `${OV} AND (STIC OR "fallopian tube" OR precursor OR "tumour microenvironment" OR "tumor microenvironment" OR metastasis OR evolution OR ascites)` },
-  { id: 'genes', en: 'Genes & Pathways', q: `${OV} AND (gene OR mutation OR variant OR pathway OR "homologous recombination" OR BRCA OR TP53 OR CCNE1 OR "molecular subtype")` },
-  { id: 'biomarkers', en: 'Biomarkers & Early Detection', q: `${OV} AND (biomarker OR "early detection" OR "liquid biopsy" OR cfDNA OR cfRNA OR miRNA OR "extracellular vesicle" OR methylation OR fragmentomics OR CA125 OR HE4)` },
-  { id: 'ai', en: 'AI & Computational Oncology', q: `${OV} AND ("artificial intelligence" OR "machine learning" OR "deep learning" OR "foundation model" OR radiomics OR pathomics OR "neural network")` },
-  { id: 'precision', en: 'Precision Oncology & Treatments', q: `${OV} AND ("PARP inhibitor" OR olaparib OR niraparib OR "antibody-drug conjugate" OR immunotherapy OR "targeted therapy" OR resistance OR "precision oncology")` },
-  { id: 'trials', en: 'Trials & Guidelines', q: `${OV} AND ("phase III" OR "phase 3" OR "randomized" OR guideline OR consensus OR "overall survival")` },
-  { id: 'diagnostics', en: 'Diagnostics, Imaging & Surgery', q: `${OV} AND (diagnosis OR imaging OR ultrasound OR MRI OR pathology OR surgery OR cytoreduction OR "adnexal mass")` },
-  { id: 'prevention', en: 'Prevention & Screening', q: `${OV} AND (screening OR prevention OR "risk-reducing" OR salpingectomy OR epidemiology OR "genetic testing" OR "germline")` },
-  { id: 'omics', en: 'Omics & New Methods', q: `${OV} AND ("single-cell" OR "single cell" OR spatial OR "multi-omics" OR multiomics OR organoid OR proteomics OR transcriptomics)` },
-  { id: 'datasets', en: 'Datasets & Tools', q: `${OV} AND (dataset OR cohort OR biobank OR database OR "data resource" OR software OR tool OR atlas)` },
-  { id: 'conferences', en: 'Conferences & Consensus', q: `${OV} AND (ESMO OR ESGO OR ASCO OR consensus OR "expert panel" OR review)` },
-  { id: 'terms', en: 'New Terms & Emerging Branches', q: `${OV} AND ("emerging" OR novel OR "first-in" OR "new approach" OR paradigm)` },
+  { id: 'biology', en: 'Biology & Origins', q: `${OV} AND TITLE_ABS:(STIC OR "fallopian tube" OR precursor OR "tumour microenvironment" OR "tumor microenvironment" OR metastasis OR evolution OR ascites)` },
+  { id: 'genes', en: 'Genes & Pathways', q: `${OV} AND TITLE_ABS:(gene OR mutation OR variant OR pathway OR "homologous recombination" OR BRCA OR TP53 OR CCNE1 OR "molecular subtype")` },
+  { id: 'biomarkers', en: 'Biomarkers & Early Detection', q: `${OV} AND TITLE_ABS:(biomarker OR "early detection" OR "liquid biopsy" OR cfDNA OR cfRNA OR miRNA OR "extracellular vesicle" OR methylation OR fragmentomics OR CA125 OR HE4)` },
+  { id: 'ai', en: 'AI & Computational Oncology', q: `${OV} AND TITLE_ABS:("artificial intelligence" OR "machine learning" OR "deep learning" OR "foundation model" OR radiomics OR pathomics OR "neural network")` },
+  { id: 'precision', en: 'Precision Oncology & Treatments', q: `${OV} AND TITLE_ABS:("PARP inhibitor" OR olaparib OR niraparib OR "antibody-drug conjugate" OR immunotherapy OR "targeted therapy" OR resistance OR "precision oncology")` },
+  { id: 'trials', en: 'Trials & Guidelines', q: `${OV} AND TITLE_ABS:("phase III" OR "phase 3" OR "randomized" OR guideline OR consensus OR "overall survival")` },
+  { id: 'diagnostics', en: 'Diagnostics, Imaging & Surgery', q: `${OV} AND TITLE_ABS:(diagnosis OR imaging OR ultrasound OR MRI OR pathology OR surgery OR cytoreduction OR "adnexal mass")` },
+  { id: 'prevention', en: 'Prevention & Screening', q: `${OV} AND TITLE_ABS:(screening OR prevention OR "risk-reducing" OR salpingectomy OR epidemiology OR "genetic testing" OR "germline")` },
+  { id: 'omics', en: 'Omics & New Methods', q: `${OV} AND TITLE_ABS:("single-cell" OR "single cell" OR spatial OR "multi-omics" OR multiomics OR organoid OR proteomics OR transcriptomics)` },
+  { id: 'datasets', en: 'Datasets & Tools', q: `${OV} AND TITLE_ABS:(dataset OR cohort OR biobank OR database OR "data resource" OR software OR tool OR atlas)` },
+  { id: 'conferences', en: 'Conferences & Consensus', q: `${OV} AND TITLE_ABS:(ESMO OR ESGO OR ASCO OR consensus OR "expert panel" OR review)` },
+  { id: 'terms', en: 'New Terms & Emerging Branches', q: `${OV} AND TITLE_ABS:("emerging" OR novel OR "first-in" OR "new approach" OR paradigm)` },
 ];
 const DOMAIN_BY_ID = Object.fromEntries(DOMAINS.map(d => [d.id, d]));
 
@@ -75,7 +78,7 @@ const SEED_ITEMS = [
     journal: 'Nature Medicine', authors: 'Wilhelm J. et al.',
     url: 'https://pubmed.ncbi.nlm.nih.gov/43009642/',
     abstract: 'Serum extracellular-vesicle Tu-stroma (tumour-associated lncRNA) measured in 506 individuals: normal adnexa, benign adnexal lesions (n=88), isolated STIC (n=43) and HGSC FIGO I-IV (n=232). AUC 0.99 for STIC vs controls and vs benign masses (CA125 0.59 and 0.31); HGSC vs benign AUC 0.98 (CA125 0.84). Prospective evaluation in consecutively enrolled real-world cohorts is required.',
-    domains: ['biomarkers', 'biology', 'genes'],
+    domains: ['biomarkers', 'biology', 'genes'], doi: '10.1038/s41591-026-04732-9',
   },
   {
     id: 'seed:cfrna-densenet-2026', source: 'seed', date: '2026-07-17',
@@ -260,6 +263,16 @@ const WHY = {
   conferences: 'Expert consensus and guidelines summarise where the field stands and which controversies remain open.',
   terms: 'An emerging term or branch — track it early to tell a real direction from temporary hype.',
 };
+function translationSignals(item) {
+  const t = `${item.title} ${item.abstract || ''}`.toLowerCase();
+  const out = [];
+  if (/\bfda\b|food and drug administration/.test(t)) out.push('FDA mentioned');
+  if (/\bema\b|european medicines agency/.test(t)) out.push('EMA mentioned');
+  if (/approved|approval/.test(t)) out.push('Approval mentioned');
+  if (/guideline|consensus|nccn|esmo/.test(t)) out.push('Guideline / consensus');
+  if (/phase iii|phase 3|phase_3/.test(t) || /phase_?3/i.test(item.phase || '')) out.push('Phase III');
+  return out;
+}
 function enrich(item, fallbackDomain) {
   const text = `${item.title} ${item.abstract || ''}`;
   item.domains = item.domains && item.domains.length ? item.domains : classify(text, fallbackDomain);
@@ -275,6 +288,8 @@ function enrich(item, fallbackDomain) {
   item.evidence = evidenceLevel(item);
   item.numbers = extractNumbers(item.abstract);
   item.why = WHY[item.domains[0]] || WHY.biology;
+  item.translation = translationSignals(item);
+  if (item.impact === undefined) item.impact = null;
   return item;
 }
 
@@ -310,7 +325,7 @@ async function fetchEuropePmc() {
   const items = [];
   const errors = [];
   await Promise.all(DOMAINS.map(async d => {
-    const q = `${d.q} AND FIRST_PDATE:[${from} TO ${to}]`;
+    const q = `${d.q} AND ${LIT} AND FIRST_PDATE:[${from} TO ${to}]`;
     const url = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=core&pageSize=25&sort=P_PDATE_D%20desc&query=' + encodeURIComponent(q);
     try {
       const data = await getJson(url);
@@ -373,6 +388,196 @@ function dedupe(items) {
   return [...seen.values()].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 }
 
+
+/* ---------------- OpenAlex citations (Scientific Impact) ---------------- */
+function normDoi(d) {
+  return String(d || '').trim().toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '');
+}
+async function fetchCitations(items) {
+  const withDoi = items.filter(i => normDoi(i.doi));
+  const errors = [];
+  let matched = 0;
+  const byDoi = new Map();
+  for (let k = 0; k < withDoi.length; k += 10) {
+    const chunk = withDoi.slice(k, k + 10);
+    const filter = 'doi:' + chunk.map(i => normDoi(i.doi)).join('|');
+    const url = 'https://api.openalex.org/works?per-page=50&select=id,doi,cited_by_count,publication_year,counts_by_year&filter=' +
+      encodeURIComponent(filter);
+    let done = false;
+    for (let attempt = 0; attempt < 3 && !done; attempt++) {
+      try {
+        const data = await getJson(url);
+        for (const w of data.results || []) if (w.doi) byDoi.set(normDoi(w.doi), w);
+        done = true;
+      } catch (e) {
+        if (/HTTP 429/.test(e.message) && attempt < 2) {
+          await new Promise(r => setTimeout(r, 2500 * (attempt + 1)));
+        } else { errors.push(`openalex: ${e.message}`); done = true; }
+      }
+    }
+    await new Promise(r => setTimeout(r, 350)); // stay polite to the free API
+  }
+  const now = Date.now();
+  for (const item of items) {
+    const w = byDoi.get(normDoi(item.doi));
+    if (!w || typeof w.cited_by_count !== 'number') { item.impact = null; continue; }
+    const pub = new Date(item.date).getTime();
+    const ageYears = Math.max(0.5, isFinite(pub) ? (now - pub) / (365.25 * 86400000) : 0.5);
+    item.impact = {
+      citations: w.cited_by_count,
+      publicationYear: w.publication_year || null,
+      ageYears: Math.round(ageYears * 10) / 10,
+      perYear: Math.round((w.cited_by_count / ageYears) * 10) / 10,
+      countsByYear: Array.isArray(w.counts_by_year)
+        ? w.counts_by_year.map(c => ({ year: c.year, citedByCount: c.cited_by_count })) : [],
+      source: 'OpenAlex',
+    };
+    matched++;
+  }
+  return { matched, withDoi: withDoi.length, errors };
+}
+
+/* ---------------- period trends (1 / 3 / 5 years) ---------------- */
+async function epmcHitCount(query) {
+  const url = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=lite&pageSize=1&query=' +
+    encodeURIComponent(query);
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { const d = await getJson(url); return d.hitCount || 0; }
+    catch (e) { lastErr = e; await new Promise(r => setTimeout(r, 700 * (attempt + 1))); }
+  }
+  throw lastErr;
+}
+async function pool(jobs, size) {
+  const out = new Array(jobs.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(size, jobs.length) }, async () => {
+    while (next < jobs.length) { const idx = next++; out[idx] = await jobs[idx](); }
+  }));
+  return out;
+}
+function isoDay(d) { return d.toISOString().slice(0, 10); }
+async function fetchEntitySample(from, to) {
+  const q = `${OV} AND ${LIT} AND FIRST_PDATE:[${from} TO ${to}]`;
+  const url = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=core&pageSize=500&query=' +
+    encodeURIComponent(q);
+  const data = await getJson(url, 40000);
+  const counts = { genes: {}, drugs: {}, methods: {}, terms: {} };
+  const dicts = { genes: [GENES, true], drugs: [DRUGS, false], methods: [METHODS, false], terms: [TERMS, false] };
+  let n = 0;
+  for (const r of (data.resultList && data.resultList.result) || []) {
+    const text = `${r.title || ''} ${(r.abstractText || '').replace(/<[^>]+>/g, ' ')}`;
+    if (!/ovarian|hgsoc|hgsc|fallopian|adnexal|serous tubal/i.test(text)) continue;
+    n++;
+    for (const [kind, [dict, cs]] of Object.entries(dicts))
+      for (const e of findEntities(text, dict, cs)) counts[kind][e] = (counts[kind][e] || 0) + 1;
+  }
+  return { sampleSize: n, hitCount: data.hitCount || 0, counts };
+}
+let periodsMemory = null;
+async function getPeriods(forceRefresh) {
+  if (!forceRefresh) {
+    if (periodsMemory && Date.now() - periodsMemory.generatedAt < PERIODS_TTL_MS) return periodsMemory;
+    const disk = readJson(PERIODS_CACHE_FILE, null);
+    if (disk && disk.buckets && Date.now() - disk.generatedAt < PERIODS_TTL_MS) { periodsMemory = disk; return disk; }
+  }
+  if (process.env.HGSOC_RADAR_OFFLINE === '1') {
+    const disk = readJson(PERIODS_CACHE_FILE, null);
+    if (disk && disk.buckets) return { ...disk, stale: true, errors: ['offline mode'] };
+    return { error: 'Offline — period trends need a connection to Europe PMC once, then they are cached for 24 hours.', buckets: [], periods: {}, entities: [], errors: ['offline mode'] };
+  }
+  const errors = [];
+  const today = new Date();
+  // 10 rolling 12-month buckets: 0 = last 12 months ... 9 = 10 years ago.
+  // Buckets 0-4 build 1/3/5-year views; buckets 5-9 give the previous 5 years.
+  const buckets = [];
+  for (let b = 0; b < 10; b++) {
+    const to = new Date(today.getTime() - b * 365.25 * 86400000);
+    const from = new Date(today.getTime() - (b + 1) * 365.25 * 86400000 + 86400000);
+    buckets.push({ index: b, from: isoDay(from), to: isoDay(to),
+      label: b === 0 ? 'Last 12 months' : `${b}-${b + 1} years ago`, total: 0, domains: {} });
+  }
+  const jobs = [];
+  for (const bucket of buckets) {
+    jobs.push(async () => {
+      try { bucket.total = await epmcHitCount(`${OV} AND ${LIT} AND FIRST_PDATE:[${bucket.from} TO ${bucket.to}]`); }
+      catch (e) { errors.push(`period total ${bucket.index}: ${e.message}`); }
+    });
+    for (const d of DOMAINS) jobs.push(async () => {
+      try { bucket.domains[d.id] = await epmcHitCount(`${d.q} AND ${LIT} AND FIRST_PDATE:[${bucket.from} TO ${bucket.to}]`); }
+      catch (e) { bucket.domains[d.id] = 0; errors.push(`period ${d.id} ${bucket.index}: ${e.message}`); }
+    });
+  }
+  await pool(jobs, 8);
+  const sumBuckets = idxs => {
+    const total = idxs.reduce((s, i) => s + (buckets[i].total || 0), 0);
+    const domains = {};
+    for (const d of DOMAINS) {
+      const count = idxs.reduce((s, i) => s + (buckets[i].domains[d.id] || 0), 0);
+      domains[d.id] = { count, share: total ? Math.round(count / total * 1000) / 10 : 0 };
+    }
+    return { total, domains };
+  };
+  const periods = {};
+  for (const years of [1, 3, 5]) {
+    const cur = sumBuckets(Array.from({ length: years }, (_, i) => i));
+    const prev = sumBuckets(Array.from({ length: years }, (_, i) => i + years));
+    for (const d of DOMAINS)
+      cur.domains[d.id].changePp = Math.round((cur.domains[d.id].share - prev.domains[d.id].share) * 10) / 10;
+    periods[years] = { years, current: cur, previous: prev,
+      from: buckets[years - 1].from, to: buckets[0].to,
+      prevFrom: buckets[2 * years - 1].from, prevTo: buckets[years].to };
+  }
+  // Rising / falling entities: last 12 months vs the prior 2 years (annualised),
+  // from a relevance-ranked sample of up to 500 records per period.
+  let entities = [], entitySample = null;
+  try {
+    const [recent, prior] = await Promise.all([
+      fetchEntitySample(buckets[0].from, buckets[0].to),
+      fetchEntitySample(buckets[2].from, buckets[1].to),
+    ]);
+    entitySample = { recentSize: recent.sampleSize, recentHits: recent.hitCount,
+      priorSize: prior.sampleSize, priorHits: prior.hitCount };
+    for (const kind of ['genes', 'drugs', 'methods', 'terms']) {
+      const names = new Set([...Object.keys(recent.counts[kind]), ...Object.keys(prior.counts[kind])]);
+      for (const name of names) {
+        const cur = recent.counts[kind][name] || 0;
+        const prevAnnual = (prior.counts[kind][name] || 0) / 2;
+        if (cur + prevAnnual < 4) continue;
+        entities.push({ kind, name, current: cur, priorAnnual: Math.round(prevAnnual * 10) / 10,
+          change: Math.round((cur - prevAnnual) * 10) / 10,
+          direction: cur > prevAnnual ? 'rising' : cur < prevAnnual ? 'falling' : 'stable' });
+      }
+    }
+    entities.sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+    const seenNames = new Set();
+    entities = entities.filter(e => !seenNames.has(e.name.toLowerCase()) && seenNames.add(e.name.toLowerCase()));
+    entities = entities.slice(0, 36);
+    // Replace sample mentions with exact Europe PMC hit counts for these
+    // candidate entities (last 12 months vs prior 2 years, annualised).
+    const exactJobs = [];
+    for (const e of entities) exactJobs.push(async () => {
+      const q = name => `${OV} AND ${LIT} AND TITLE_ABS:"${name.replace(/"/g, '')}"`;
+      try {
+        const cur = await epmcHitCount(`${q(e.name)} AND FIRST_PDATE:[${buckets[0].from} TO ${buckets[0].to}]`);
+        const prior = await epmcHitCount(`${q(e.name)} AND FIRST_PDATE:[${buckets[2].from} TO ${buckets[1].to}]`);
+        e.sampleCurrent = e.current; e.current = cur;
+        e.priorAnnual = Math.round(prior / 2 * 10) / 10;
+        e.change = Math.round((cur - prior / 2) * 10) / 10;
+        e.direction = e.change > 0 ? 'rising' : e.change < 0 ? 'falling' : 'stable';
+        e.exact = true;
+      } catch (err) { e.exact = false; errors.push(`entity count ${e.name}: ${err.message}`); }
+    });
+    await pool(exactJobs, 8);
+    entities.sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+  } catch (e) { errors.push(`entity sample: ${e.message}`); }
+  const payload = { generatedAt: Date.now(), buckets: buckets.slice(0, 5), periods, entities,
+    entitySample, errors, stale: false };
+  periodsMemory = payload;
+  try { writeJson(PERIODS_CACHE_FILE, payload); } catch (e) { errors.push(`periods cache write: ${e.message}`); }
+  return payload;
+}
+
 /* ---------------- cache + user state ---------------- */
 function ensureDataDir() { fs.mkdirSync(DATA_DIR, { recursive: true }); }
 function readJson(file, fallback) {
@@ -389,7 +594,7 @@ async function getData(forceRefresh) {
   if (!forceRefresh) {
     if (memoryCache && Date.now() - memoryCache.fetchedAt < CACHE_TTL_MS) return memoryCache;
     const disk = readJson(CACHE_FILE, null);
-    if (disk && disk.items && disk.items.length && Date.now() - disk.fetchedAt < CACHE_TTL_MS) {
+    if (disk && disk.version === VERSION && disk.items && disk.items.length && Date.now() - disk.fetchedAt < CACHE_TTL_MS) {
       memoryCache = disk; return disk;
     }
   }
@@ -404,6 +609,13 @@ async function getData(forceRefresh) {
     else errors.push(`clinicaltrials: ${trials.reason.message}`);
   } catch (e) { errors.push(e.message); }
   items = dedupe(items);
+  if (items.length >= 5 && process.env.HGSOC_RADAR_OFFLINE !== '1') {
+    try {
+      const cit = await fetchCitations(items);
+      errors.push(...cit.errors);
+      var citationStats = { matched: cit.matched, withDoi: cit.withDoi };
+    } catch (e) { errors.push(`openalex: ${e.message}`); }
+  }
   let usedSeed = false;
   if (items.length < 5) {
     const disk = readJson(CACHE_FILE, null);
@@ -413,7 +625,7 @@ async function getData(forceRefresh) {
     items = dedupe([...items, ...SEED_ITEMS.map(s => enrich({ ...s }))]);
     usedSeed = true;
   }
-  const payload = { fetchedAt: Date.now(), items, errors, usedSeed, stale: false };
+  const payload = { version: VERSION, fetchedAt: Date.now(), items, errors, usedSeed, stale: false, citationStats: typeof citationStats !== 'undefined' ? citationStats : null };
   memoryCache = payload;
   try { writeJson(CACHE_FILE, payload); } catch (e) { errors.push(`cache write: ${e.message}`); }
   return payload;
@@ -481,6 +693,10 @@ const server = http.createServer(async (req, res) => {
         ...data, domains: DOMAINS.map(({ id, en }) => ({ id, en })),
         glossary: GLOSSARY, branches: BRANCHES, state: getState(),
       }));
+    }
+    if (req.method === 'GET' && u.pathname === '/api/periods') {
+      const periods = await getPeriods(u.searchParams.get('refresh') === '1');
+      return send(res, 200, 'application/json', JSON.stringify({ ...periods, domains: DOMAINS.map(({ id, en }) => ({ id, en })) }));
     }
     if (req.method === 'POST' && u.pathname === '/api/refresh') {
       const data = await getData(true);

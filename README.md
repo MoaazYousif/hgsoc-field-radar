@@ -8,12 +8,17 @@ omics & new methods, datasets & tools, conferences & consensus, and
 new terminology & emerging branches. English interface with
 English technical terms, expert tiering (Landmark / Important / Watch /
 Background), a transparent Signal Score, red-flag warnings, and a
-field-direction / hotspots charts tab.
+field-direction / hotspots charts tab, a Period Trends tab comparing
+domain share over the last 1 / 3 / 5 years (publication activity, not
+importance), and a Scientific Impact layer (OpenAlex citations per
+year since publication, kept separate from the Signal Score).
 
 
 
 - [Europe PMC](https://europepmc.org/) REST API — literature.
 - [ClinicalTrials.gov](https://clinicaltrials.gov/) API v2 — trials.
+- [OpenAlex](https://openalex.org/) API — citation counts by DOI
+  (Scientific Impact = citations / years since publication).
 
 Every item is dated and linked to its original source. Coverage is
 best-effort across these named sources, not a guarantee of literally
@@ -25,7 +30,8 @@ any research decision.
 - The app runs a local server bound only to `127.0.0.1` (ephemeral port)
   inside its own window; no browser tab, no Console.
 - Outbound app-data traffic is allowlisted to Europe PMC
-  (`www.ebi.ac.uk`) and ClinicalTrials.gov (`clinicaltrials.gov`).
+  (`www.ebi.ac.uk`), ClinicalTrials.gov (`clinicaltrials.gov`) and
+  OpenAlex (`api.openalex.org`, citation counts only).
   The one added exception is the auto-updater checking this repo's
   GitHub Releases.
 - Saved/read state and the data cache stay on your machine under
