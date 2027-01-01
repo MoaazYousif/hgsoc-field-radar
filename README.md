@@ -33,7 +33,12 @@ samples, proof-of-concept/preclinical work, and reviews/opinions/case
 reports/qualitative studies are penalised or capped, with every penalty
 and cap shown in the item breakdown. Translation badges (FDA/approval/
 guideline/Phase III) describe the item itself, never mere mentions
-inside a review. Regression tests: `node --test test/scoring.test.js`.
+inside a review. Regression tests: `node --test test/scoring.test.js`. When a new
+version is available the app shows a prominent in-app banner (current
+vs new version), again when the update has downloaded and is ready to
+install, plus a native Windows notification on download; dismissing the
+banner for a version stops it reappearing for that version/state, while
+the update bar and install-on-quit remain.
 
 
 - The app runs a local server bound only to `127.0.0.1` (ephemeral port)

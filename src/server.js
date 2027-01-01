@@ -14,7 +14,7 @@ const os = require('os');
 const { exec } = require('child_process');
 
 const APP_NAME = 'High-Grade Serous Ovarian Cancer (HGSOC) Field Radar';
-const VERSION = '2.1.1';
+const VERSION = '2.1.2';
 const HOST = '127.0.0.1'; // never bind externally
 const PREFERRED_PORT = 8734;
 const ALLOWED_HOSTS = new Set(['www.ebi.ac.uk', 'clinicaltrials.gov', 'api.openalex.org']);
@@ -481,7 +481,8 @@ function translationSignals(item) {
   if (['review', 'opinion', 'srma', 'case', 'qualitative'].includes(a.type)) return out;
   if (conceptState(a.clauses, /\bfda\b|food and drug administration/).positive) out.push('FDA mentioned');
   if (conceptState(a.clauses, /\bema\b|european medicines agency/).positive) out.push('EMA mentioned');
-  if (conceptState(a.clauses, /\bapproved\b|\bapproval\b/).positive) out.push('Approval mentioned');
+  if (conceptState(a.clauses, /(fda|ema|regulatory|marketing authori[sz]ation)[^.]{0,60}(approved|approval|authori[sz]ed)|(approved|approval)[^.]{0,60}(fda|ema|for (the )?treatment|for use in)|granted (accelerated |full )?approval|received (fda |ema )?approval/).positive)
+    out.push('Approval mentioned');
   if (a.type === 'guideline') out.push('Guideline / consensus');
   if (a.phase3) out.push('Phase III');
   return out;
@@ -843,10 +844,11 @@ async function getData(forceRefresh) {
   try { writeJson(CACHE_FILE, payload); } catch (e) { errors.push(`cache write: ${e.message}`); }
   return payload;
 }
-function getState() { return readJson(STATE_FILE, { saved: {}, read: {}, follows: {} }); }
+function getState() { return readJson(STATE_FILE, { saved: {}, read: {}, follows: {}, dismissedUpdate: null }); }
 function setState(patch) {
   const cur = getState();
   for (const k of ['saved', 'read', 'follows']) if (patch[k] && typeof patch[k] === 'object') cur[k] = patch[k];
+  if ('dismissedUpdate' in patch) cur.dismissedUpdate = patch.dismissedUpdate;
   writeJson(STATE_FILE, cur);
   return cur;
 }
@@ -915,6 +917,8 @@ const server = http.createServer(async (req, res) => {
       const data = await getData(true);
       return send(res, 200, 'application/json', JSON.stringify({ ok: true, count: data.items.length, fetchedAt: data.fetchedAt, errors: data.errors, usedSeed: data.usedSeed }));
     }
+    if (req.method === 'GET' && u.pathname === '/api/state')
+      return send(res, 200, 'application/json', JSON.stringify(getState()));
     if (req.method === 'POST' && u.pathname === '/api/state') {
       const patch = await readBody(req);
       return send(res, 200, 'application/json', JSON.stringify({ ok: true, state: setState(patch) }));
