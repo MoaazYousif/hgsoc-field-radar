@@ -68,6 +68,19 @@ svg.chart text{fill:var(--muted);font-size:11px;font-family:inherit}
 .hot-track i{display:block;height:100%;border-radius:99px}
 .donut-wrap{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
 @media(max-width:640px){.grid{grid-template-columns:1fr}h1{font-size:22px}.bar-row,.hot-row{grid-template-columns:minmax(90px,140px) 1fr auto}}
+/* chart polish pass */
+section.panel h2{font-size:18px;margin:0 0 8px;letter-spacing:.1px}
+.bar-row{padding:3px 6px;border-radius:8px}
+.bar-row:hover{background:var(--card2)}
+.bar-track{height:17px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.04)}
+.bar-meta{font-variant-numeric:tabular-nums}
+.legend span{background:var(--chip);border:1px solid var(--border);border-radius:999px;padding:2px 10px}
+.legend i{vertical-align:-2px}
+svg.chart{background:linear-gradient(180deg,rgba(255,255,255,.015),transparent);border:1px solid var(--border);border-radius:12px;padding:6px}
+svg.chart text{font-size:11.5px}
+.hot-row:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:760px){.bar-row,.hot-row{grid-template-columns:minmax(84px,120px) 1fr}.bar-meta{grid-column:2;white-space:normal}}
+
 </style>
 </head>
 <body>
@@ -77,7 +90,7 @@ svg.chart text{fill:var(--muted);font-size:11px;font-family:inherit}
   <div class="stats" id="stats"></div>
   <div id="notice"></div>
   <div id="updateBar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 14px;padding:10px 14px;background:var(--card);border:1px solid var(--border);border-radius:12px;font-size:14px">
-    <span>Version <b class="en">v2.0.2</b></span>
+    <span>Version <b class="en">v2.1.0</b></span>
     <span id="updateStatus" style="color:var(--muted)">Automatic updates are enabled via GitHub.</span>
     <button id="updateCheckBtn">Check for updates</button>
     <button id="updateInstallBtn" class="primary" style="display:none">Restart and install</button>
@@ -102,18 +115,18 @@ svg.chart text{fill:var(--muted);font-size:11px;font-family:inherit}
     </select>
     <button class="primary" id="refreshBtn">⟳ Refresh now from sources</button>
   </div>
-  <div id="view"><div class="empty">Loading the latest data from Europe PMC and ClinicalTrials.gov…</div></div>
+  <div id="view"><div class="empty">Loading the latest data from Europe PMC, ClinicalTrials.gov and OpenAlex…</div></div>
 </main>
 <footer>
-  Sources: Europe PMC and ClinicalTrials.gov (public APIs) — every item is dated and linked to its source. Coverage is broad and best-effort, not a literal guarantee of every publication worldwide.
-  The Signal Score is a transparent triage aid (HGSOC specificity, early-detection relevance, comparator quality, validation strength, clinical feasibility, recency) — read the original abstract before any research decision.
+  Sources: Europe PMC (papers), ClinicalTrials.gov (trials) and OpenAlex (citation counts) — public APIs; GitHub is contacted for app updates only. Every item is dated and linked to its source. Coverage is broad and best-effort, not a literal guarantee of every publication worldwide.
+  The Signal Score is a transparent triage aid (HGSOC specificity, early-detection relevance, comparator quality, validation strength, clinical feasibility, recency). Scientific Impact is separate: OpenAlex citations divided by years since publication (minimum age 0.5 years), shown with raw citations and paper age — recent papers are disadvantaged despite the age adjustment. Read the original abstract before any research decision.
   The app runs locally on your machine only; saved/read state stays in your local data folder.
 </footer>
 <div class="modal" id="modal"><div class="modal-box" id="modalBox"></div></div>
 <script>
 'use strict';
 const TIER_LABEL={landmark:'Landmark — field-changing',important:'Important',watch:'Watch',background:'Background'};
-const VIEWS=[['signals','★ Top Signals'],['trends','📈 Field Direction & Hotspots'],['all','All New'],['genes','Genes & Pathways'],['pipeline','Treatments & Trials'],['glossary','New Terms'],['branches','Emerging Branches'],['map','Field Map'],['synthesis','Weekly / Monthly Synthesis'],['saved','Saved']];
+const VIEWS=[['signals','★ Top Signals'],['trends','📈 Field Direction & Hotspots'],['periods','📊 Period Trends (1 / 3 / 5 years)'],['all','All New'],['genes','Genes & Pathways'],['pipeline','Treatments & Trials'],['glossary','New Terms'],['branches','Emerging Branches'],['map','Field Map'],['synthesis','Weekly / Monthly Synthesis'],['saved','Saved']];
 let DATA=null, view='signals';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -158,6 +171,12 @@ function filtered(items){
   out.sort($('sortBy').value==='date'?(a,b)=>(b.date||'').localeCompare(a.date||''):(a,b)=>b.score-a.score||(b.date||'').localeCompare(a.date||''));
   return out;
 }
+function impactLine(i){
+  const badges=(i.translation&&i.translation.length)?`<div class="badges">${i.translation.map(t=>`<span class="badge important">⇢ ${esc(t)}</span>`).join('')}</div>`:'';
+  if(i.impact)return `<div class="numbers" title="Scientific Impact = OpenAlex citations / years since publication (minimum age 0.5 years). Separate from Signal Score. Recent papers are disadvantaged despite age adjustment.">📚 Scientific Impact: ${i.impact.citations} citations · ${i.impact.perYear}/year · age ${i.impact.ageYears} yr (OpenAlex)</div>`+badges;
+  if(i.source==='europepmc'||i.source==='seed')return `<div class="meta">📚 No citation data (OpenAlex DOI match not found)</div>`+badges;
+  return badges;
+}
 function card(i){
   const st=DATA.state||{saved:{},read:{}};
   const saved=!!st.saved[i.id], read=!!st.read[i.id];
@@ -167,6 +186,7 @@ function card(i){
     <div class="meta">${esc(i.date||'')} · <span class="en">${esc(i.journal||i.source)}</span> · ${esc(i.evidence||'')}</div>
     <div class="score"><b>${i.score}/100</b><div class="scorebar"><i style="width:${i.score}%"></i></div><span class="meta">Signal Score</span></div>
     ${i.numbers&&i.numbers.length?`<div class="numbers">${i.numbers.map(esc).join(' · ')}</div>`:''}
+    ${impactLine(i)}
     <div class="why">${esc(i.why||'')}</div>
     ${i.flags&&i.flags.length?`<div class="badges">${i.flags.map(f=>`<span class="badge flag">⚠ ${esc(f.label)}</span>`).join('')}</div>`:''}
     <div class="actions">
@@ -338,12 +358,202 @@ function trendsView(items){
     `<div class="charts-2col">${tierDonut(items)}${hypePanel(items)}</div>`+
     scoreScatter(items);
 }
+
+/* ===== Period trends (1 / 3 / 5 years) + scientific importance ===== */
+let PERIODS=null, periodYears=1, periodRank='share', periodsLoading=false;
+const DOMAIN_COLORS=['#2dd4bf','#f59e0b','#60a5fa','#fb7185','#a78bfa','#34d399','#fbbf24','#38bdf8','#f472b6','#a3e635','#94a3b8','#e879f9'];
+async function loadPeriods(refresh){
+  if(periodsLoading)return; periodsLoading=true;
+  $('view').innerHTML='<div class="empty">Loading period trends from Europe PMC — counting papers per domain per year. First load can take a minute; results are then cached for 24 hours.</div>';
+  try{
+    const r=await fetch('/api/periods'+(refresh?'?refresh=1':'')); PERIODS=await r.json();
+  }catch(e){ PERIODS={error:'Failed to load period trends: '+e.message}; }
+  periodsLoading=false;
+  if(view==='periods')render();
+}
+window.setPeriod=y=>{periodYears=y;render();};
+window.setPeriodRank=m=>{periodRank=m;render();};
+function periodDomainBars(){
+  const per=PERIODS.periods[periodYears]; if(!per)return '';
+  const rows=DATA.domains.map(d=>({d,...per.current.domains[d.id]}))
+    .sort((a,b)=>b.share-a.share);
+  const max=Math.max(1,...rows.map(r=>r.share));
+  const bars=rows.map(r=>{
+    const ch=r.changePp>0?`<span style="color:var(--accent)">▲ +${r.changePp} pp</span>`
+      :r.changePp<0?`<span style="color:var(--danger)">▼ ${r.changePp} pp</span>`:'<span>■ 0 pp</span>';
+    return `<div class="bar-row" title="${esc(r.d.en)}: ${r.count} papers, ${r.share}% of ${per.current.total} in the last ${periodYears} year(s)">
+      <div>${esc(r.d.en)}</div>
+      <div class="bar-track"><i class="bar-imp" style="width:${(r.share/max*100).toFixed(1)}%"></i></div>
+      <div class="bar-meta"><b>${r.share}%</b> · ${r.count} papers · ${ch} vs previous ${periodYears}y</div></div>`;
+  }).join('');
+  return `<section class="panel"><h2>📊 Domain share — last ${periodYears} year(s) (${esc(per.from)} → ${esc(per.to)})</h2>
+    <p class="chart-note">Headline is <b>share %</b> of all ${per.current.total} ovarian/HGSOC papers in the period (previous ${periodYears} years: ${per.previous.total} papers, ${esc(per.prevFrom)} → ${esc(per.prevTo)}), because total publication volume grows every year. Change is in percentage points (pp). One paper can belong to several domains, so shares can sum to more than 100%.</p>
+    ${bars}</section>`;
+}
+function periodLineChart(){
+  const buckets=(PERIODS.buckets||[]).slice().reverse(); // oldest -> newest
+  if(buckets.length<2)return '';
+  const totals=buckets.map(b=>Math.max(1,b.total));
+  const series=DATA.domains.map((d,idx)=>({d,color:DOMAIN_COLORS[idx%DOMAIN_COLORS.length],
+    shares:buckets.map((b,k)=>(b.domains[d.id]||0)/totals[k]*100)}))
+    .sort((a,b)=>b.shares[b.shares.length-1]-a.shares[a.shares.length-1]).slice(0,5);
+  const W=720,H=280,ml=42,mr=14,mt=16,mb=40,cw=W-ml-mr,ch=H-mt-mb;
+  const maxY=Math.max(5,...series.flatMap(x=>x.shares))*1.15;
+  const X=k=>ml+cw*k/(buckets.length-1), Y=v=>mt+ch*(1-v/maxY);
+  let svg='';
+  for(const gy of [0,.5,1]){const y=mt+ch*(1-gy);svg+=`<line x1="${ml}" y1="${y}" x2="${W-mr}" y2="${y}" stroke="#2a3752"/><text x="${ml-5}" y="${y+4}" text-anchor="end">${(maxY*gy).toFixed(0)}%</text>`;}
+  svg+=`<text x="14" y="${mt+ch/2}" text-anchor="middle" transform="rotate(-90 14 ${mt+ch/2})">Share of papers (%)</text>`;
+  buckets.forEach((b,k)=>{svg+=`<text x="${X(k)}" y="${H-14}" text-anchor="middle">${esc(b.from.slice(0,4))}–${esc(b.to.slice(2,4))}</text>`;});
+  for(const x of series){
+    const pts=x.shares.map((v,k)=>`${X(k).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
+    svg+=`<polyline points="${pts}" fill="none" stroke="${x.color}" stroke-width="2.5"/>`;
+    svg+=x.shares.map((v,k)=>`<circle cx="${X(k).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.5" fill="${x.color}"><title>${esc(x.d.en)} ${esc(buckets[k].from)} → ${esc(buckets[k].to)}: ${v.toFixed(1)}% (${buckets[k].domains[x.d.id]||0} of ${buckets[k].total})</title></circle>`).join('');
+  }
+  const legend=series.map(x=>`<span><i style="background:${x.color}"></i>${esc(x.d.en)} (${x.shares[x.shares.length-1].toFixed(1)}% now)</span>`).join('');
+  return `<section class="panel"><h2>📈 Year-by-year share — top 5 domains, last 5 years</h2>
+    <p class="chart-note">Each point is one rolling 12-month bucket; the line is that domain's share of all ovarian/HGSOC papers that year. Rising share = the field is concentrating there, even after overall growth.</p>
+    <div class="legend">${legend}</div>
+    <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Line chart of domain share by year">${svg}</svg></section>`;
+}
+function periodEntities(){
+  const list=PERIODS.entities||[]; if(!list.length)return '';
+  const rising=list.filter(e=>e.direction==='rising').slice(0,12);
+  const falling=list.filter(e=>e.direction==='falling').slice(0,12);
+  const row=e=>{
+    const q=encodeURIComponent(`("ovarian cancer" OR HGSOC) AND "${e.name}"`);
+    return `<tr><td class="en"><b>${esc(e.name)}</b> <span class="meta">(${esc(e.kind)})</span></td>
+      <td>${e.current}</td><td>${e.priorAnnual}/yr</td>
+      <td>${e.direction==='rising'?'▲':'▼'} ${e.change>0?'+':''}${e.change}</td>
+      <td><a href="#" onclick="searchFor(decodeURIComponent('${enc(e.name)}'));return false;">Show tracked items</a> ·
+      <a href="https://europepmc.org/search?query=${q}" target="_blank" rel="noopener">Europe PMC ↗</a></td></tr>`;
+  };
+  const table=(title,rows)=>`<section class="panel"><h2>${title}</h2>
+    <table><tr><th>Entity</th><th>Last 12 mo</th><th>Prior 2y avg</th><th>Change</th><th></th></tr>
+    ${rows.map(row).join('')||'<tr><td colspan="5">None in sample</td></tr>'}</table></section>`;
+  const smp=PERIODS.entitySample;
+  return `<p class="chart-note">Candidate entities discovered in a relevance-ranked sample of up to 500 Europe PMC records per period, then counted exactly with Europe PMC hit counts${smp?` (last 12 months: ${smp.recentSize} sampled of ${smp.recentHits} hits; prior 2 years: ${smp.priorSize} sampled of ${smp.priorHits} hits, annualised)`:''} — exact Europe PMC counts for these candidates (ovarian/HGSOC query), not a census of every entity. “Show tracked items” filters the current radar sample; “Europe PMC” opens the full search.</p>
+    <div class="charts-2col">${table('🔺 Rising entities',rising)}${table('🔻 Falling entities',falling)}</div>`;
+}
+function impactDomainPanel(){
+  const items=(DATA.items||[]).filter(i=>i.impact);
+  const rows=DATA.domains.map(d=>{
+    const inD=items.filter(i=>(i.domains||[]).includes(d.id));
+    const sum=inD.reduce((s,i)=>s+i.impact.perYear,0);
+    return {d,n:inD.length,sum,avg:inD.length?sum/inD.length:0};
+  }).filter(r=>r.n>0);
+  const totalSum=rows.reduce((s,r)=>s+r.sum,0)||1;
+  rows.forEach(r=>r.impactShare=Math.round(r.sum/totalSum*1000)/10);
+  rows.sort((a,b)=>periodRank==='impact'?b.impactShare-a.impactShare:b.avg-a.avg);
+  const max=Math.max(1,...rows.map(r=>periodRank==='impact'?r.impactShare:r.avg));
+  const bars=rows.map(r=>`<div class="bar-row" title="${esc(r.d.en)}: ${r.n} citation-matched papers in tracked sample">
+    <div>${esc(r.d.en)}</div>
+    <div class="bar-track"><i style="width:${((periodRank==='impact'?r.impactShare:r.avg)/max*100).toFixed(1)}%;background:var(--accent2)"></i></div>
+    <div class="bar-meta">${periodRank==='impact'?`<b>${r.impactShare}%</b> impact-weighted share`:`<b>${r.avg.toFixed(1)}</b> citations/yr average`} · ${r.n} matched papers</div></div>`).join('');
+  const cs=DATA.citationStats;
+  return `<section class="panel"><h2>📚 Scientific importance by domain — tracked sample</h2>
+    <p class="chart-note">Scientific Impact per paper = OpenAlex citations / years since publication (minimum age 0.5 years). Impact-weighted share sums that rate per domain. Scope, honestly: only the currently tracked sample with an OpenAlex DOI match${cs?` (${cs.matched} of ${cs.withDoi} papers with a DOI matched)`:''} — not the whole period. Recent papers are disadvantaged despite age adjustment, so treat this as field uptake, not quality.</p>
+    <div class="controls" style="margin-bottom:8px">
+      <button class="${periodRank==='share'?'active':''}" onclick="setPeriodRank('share')">Average impact</button>
+      <button class="${periodRank==='impact'?'active':''}" onclick="setPeriodRank('impact')">Impact-weighted share</button>
+    </div>${bars||'<p class="chart-note">No citation-matched papers yet — press Refresh.</p>'}</section>`;
+}
+
+function periodCompareBars(){
+  const yearsList=[1,3,5];
+  const rows=DATA.domains.map(d=>({d,shares:yearsList.map(y=>PERIODS.periods[y].current.domains[d.id].share),
+    counts:yearsList.map(y=>PERIODS.periods[y].current.domains[d.id].count)}))
+    .sort((a,b)=>b.shares[0]-a.shares[0]);
+  const max=Math.max(1,...rows.flatMap(r=>r.shares));
+  const colors=['#2dd4bf','#60a5fa','#94a3b8'];
+  const body=rows.map(r=>`<div style="margin:10px 0"><div style="font-size:13px"><b>${esc(r.d.en)}</b></div>`+
+    r.shares.map((sh,k)=>`<div class="bar-row" style="margin:2px 0" title="${esc(r.d.en)} last ${yearsList[k]} year(s): ${sh}% (${r.counts[k]} papers)">
+      <div class="bar-meta">last ${yearsList[k]}y</div>
+      <div class="bar-track"><i style="width:${(sh/max*100).toFixed(1)}%;background:${colors[k]}"></i></div>
+      <div class="bar-meta"><b>${sh}%</b> · ${r.counts[k]}</div></div>`).join('')+'</div>').join('');
+  return `<section class="panel"><h2>📊 Domain share compared — last 1 vs 3 vs 5 years</h2>
+    <p class="chart-note">Three bars per domain: share of all ovarian/HGSOC papers in that window. A teal (1y) bar longer than the grey (5y) bar means the domain's share is growing; shorter means it is cooling.</p>
+    <div class="legend"><span><i style="background:#2dd4bf"></i>Last 1 year</span><span><i style="background:#60a5fa"></i>Last 3 years</span><span><i style="background:#94a3b8"></i>Last 5 years</span></div>
+    ${body}</section>`;
+}
+function entityDivergingChart(){
+  const list=(PERIODS.entities||[]).slice(0,16); if(!list.length)return '';
+  const max=Math.max(1,...list.map(e=>Math.abs(e.change)));
+  const rows=list.map(e=>{
+    const w=(Math.abs(e.change)/max*50).toFixed(1);
+    const bar=e.change>=0
+      ?`<div style="position:relative;height:15px;background:#0b0f18;border-radius:99px"><i style="position:absolute;left:50%;width:${w}%;height:100%;background:#2dd4bf;border-radius:99px"></i><i style="position:absolute;left:50%;width:1px;height:100%;background:#475569"></i></div>`
+      :`<div style="position:relative;height:15px;background:#0b0f18;border-radius:99px"><i style="position:absolute;right:50%;width:${w}%;height:100%;background:#fb7185;border-radius:99px"></i><i style="position:absolute;left:50%;width:1px;height:100%;background:#475569"></i></div>`;
+    return `<div class="bar-row" title="${esc(e.name)} (${esc(e.kind)}): ${e.current} mentions last 12 months vs ${e.priorAnnual}/yr prior average">
+      <div class="en"><b>${esc(e.name)}</b> <span class="meta">${esc(e.kind)}</span></div>${bar}
+      <div class="bar-meta">${e.change>0?'+':''}${e.change} · ${e.current} vs ${e.priorAnnual}/yr</div></div>`;
+  }).join('');
+  return `<section class="panel"><h2>↔ Rising vs falling entities — diverging chart</h2>
+    <p class="chart-note">Bar direction = change in exact Europe PMC counts, last 12 months vs prior 2-year annual average. Right/teal with ▲ = rising, left/rose with ▼ = falling (direction is labelled, not colour alone); length = size of change. Candidates from a sample, counts exact (see note below the tables).</p>
+    ${rows}</section>`;
+}
+function activityVsImpact(){
+  const per=PERIODS.periods[periodYears];
+  const items=(DATA.items||[]).filter(i=>i.impact);
+  const rows=DATA.domains.map(d=>{
+    const inD=items.filter(i=>(i.domains||[]).includes(d.id));
+    return {d,activity:per.current.domains[d.id].share,
+      impactSum:inD.reduce((s,i)=>s+i.impact.perYear,0),n:inD.length};
+  });
+  const totalImpact=rows.reduce((s,r)=>s+r.impactSum,0)||1;
+  rows.forEach(r=>r.impactShare=Math.round(r.impactSum/totalImpact*1000)/10);
+  rows.sort((a,b)=>b.activity-a.activity);
+  const max=Math.max(1,...rows.flatMap(r=>[r.activity,r.impactShare]));
+  const body=rows.map(r=>`<div style="margin:10px 0"><div style="font-size:13px"><b>${esc(r.d.en)}</b></div>
+    <div class="bar-row" style="margin:2px 0" title="Activity: ${r.activity}% of papers, last ${periodYears} year(s)"><div class="bar-meta">activity</div>
+      <div class="bar-track"><i style="width:${(r.activity/max*100).toFixed(1)}%;background:#60a5fa"></i></div>
+      <div class="bar-meta"><b>${r.activity}%</b> of papers</div></div>
+    <div class="bar-row" style="margin:2px 0" title="Importance: ${r.impactShare}% of impact-weighted share in tracked sample (${r.n} matched papers)"><div class="bar-meta">importance</div>
+      <div class="bar-track"><i style="width:${(r.impactShare/max*100).toFixed(1)}%;background:#f59e0b"></i></div>
+      <div class="bar-meta"><b>${r.impactShare}%</b> impact-weighted</div></div></div>`).join('');
+  return `<section class="panel"><h2>⚖ Activity vs importance by domain</h2>
+    <p class="chart-note">Blue = share of papers published (last ${periodYears} year(s), Europe PMC counts). Amber = impact-weighted share (sum of citations/year) within the currently tracked, citation-matched sample only. Amber longer than blue = the domain punches above its publication volume; blue longer = lots of papers, less uptake so far. Different scopes — compare direction, not exact values.</p>
+    <div class="legend"><span><i style="background:#60a5fa"></i>Activity (paper share)</span><span><i style="background:#f59e0b"></i>Importance (impact-weighted share, tracked sample)</span></div>
+    ${body}</section>`;
+}
+function impactScatter(){
+  const pts=(DATA.items||[]).filter(i=>i.impact);
+  if(pts.length<3)return '';
+  const W=720,H=300,ml=46,mr=14,mt=14,mb=40,cw=W-ml-mr,ch=H-mt-mb;
+  const maxY=Math.max(5,...pts.map(i=>i.impact.perYear))*1.1;
+  const X=v=>ml+v/100*cw, Y=v=>mt+ch*(1-v/maxY);
+  let svg='';
+  for(const gy of [0,.5,1]){const y=mt+ch*(1-gy);svg+=`<line x1="${ml}" y1="${y}" x2="${W-mr}" y2="${y}" stroke="#2a3752"/><text x="${ml-5}" y="${y+4}" text-anchor="end">${(maxY*gy).toFixed(0)}</text>`;}
+  for(const gx of [0,25,50,75,100])svg+=`<text x="${X(gx)}" y="${H-14}" text-anchor="middle">${gx}</text>`;
+  svg+=`<text x="${ml+cw/2}" y="${H-0}" text-anchor="middle">Signal Score (relevance to early HGSOC detection)</text>`;
+  svg+=`<text x="14" y="${mt+ch/2}" text-anchor="middle" transform="rotate(-90 14 ${mt+ch/2})">Citations per year</text>`;
+  svg+=pts.map(i=>`<circle cx="${X(i.score).toFixed(1)}" cy="${Y(i.impact.perYear).toFixed(1)}" r="4.5" fill="${TIER_COLOR[i.tier]||'#94a3b8'}" fill-opacity="0.85" style="cursor:pointer" onclick="openItem(decodeURIComponent('${enc(i.id)}'))"><title>${esc(i.title)} — Signal ${i.score}/100 · ${i.impact.citations} citations · ${i.impact.perYear}/yr · age ${i.impact.ageYears} yr</title></circle>`).join('');
+  return `<section class="panel"><h2>🎯 Scientific Impact vs Signal Score</h2>
+    <p class="chart-note">Each point is a citation-matched tracked paper: right = more relevant to your early-detection goal, up = more citations per year (OpenAlex). Top-right is the sweet spot. Recent papers sit low despite age adjustment — citations take time. Click a point for details.</p>
+    <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Scatter plot of citations per year vs Signal Score">${svg}</svg></section>`;
+}
+
+function periodsView(){
+  if(!PERIODS){loadPeriods(false);return '<div class="empty">Loading period trends…</div>';}
+  if(PERIODS.error)return `<div class="empty">${esc(PERIODS.error)}</div><p style="text-align:center"><button class="primary" onclick="loadPeriods(true)">Retry</button></p>`;
+  const when=PERIODS.generatedAt?new Date(PERIODS.generatedAt).toLocaleString('en-GB'):'—';
+  const btns=[1,3,5].map(y=>`<button class="${periodYears===y?'active':''}" onclick="setPeriod(${y})">Last ${y} year${y>1?'s':''}</button>`).join('');
+  return `<section class="panel"><h2>📊 Period Trends — how the field's focus changed</h2>
+    <div class="controls" style="margin-bottom:8px">${btns}
+      <button onclick="loadPeriods(true)">⟳ Refresh period data</button>
+      <span class="meta">Computed ${esc(when)}${PERIODS.stale?' (cached copy — live refresh unavailable)':''}; cached 24 hours.</span></div>
+    <p class="chart-note"><b>Read this first:</b> this measures <b>publication activity</b> — where people are publishing — not scientific importance. A domain can grow because it became fashionable or technically easier. Indexing lag means the most recent months are undercounted. Shares (%) are shown because total volume grows; counts sit alongside. For importance, use the Scientific Impact panel below and each paper's citations/year.</p>
+    ${PERIODS.errors&&PERIODS.errors.length?`<div class="notice">Some period queries did not respond (${PERIODS.errors.length}) — affected counts may be understated.</div>`:''}
+    </section>`+
+    periodDomainBars()+periodCompareBars()+periodLineChart()+entityDivergingChart()+periodEntities()+activityVsImpact()+impactDomainPanel()+impactScatter();
+}
+
 function render(){
   if(!DATA)return;
   const items=DATA.items||[];
   $('controls').style.display=['signals','all','saved'].includes(view)?'flex':'none';
   if(view==='signals')return listView(items.filter(i=>['landmark','important'].includes(i.tier)),'No matching important signals — try “All New” or widen the filters.');
   if(view==='trends'){$('view').innerHTML=trendsView(items);return;}
+  if(view==='periods'){$('view').innerHTML=periodsView();return;}
   if(view==='all')return listView(items,'No matching items.');
   if(view==='saved')return listView(items.filter(i=>DATA.state.saved[i.id]),'Nothing saved yet — press ☆ Save on any item.');
   if(view==='genes'){
@@ -407,6 +617,9 @@ window.openItem=id=>{
     <h2>${esc(i.title)}</h2>
     <p class="meta">${esc(i.date||'')} · <span class="en">${esc(i.journal||'')}</span> · <span class="en">${esc(i.authors||'')}</span></p>
     <p><b>Evidence level:</b> ${esc(i.evidence||'')} · <b>Signal Score:</b> ${i.score}/100</p>
+    ${i.impact?`<p><b>Scientific Impact (OpenAlex):</b> ${i.impact.citations} citations over ${i.impact.ageYears} years = <b>${i.impact.perYear} citations/year</b>. Formula: citations / years since publication (minimum age 0.5 years). This measures field uptake, not quality or relevance to early detection; recent papers are disadvantaged despite the age adjustment.</p>`
+      :(i.source==='clinicaltrials'?'':'<p><b>Scientific Impact:</b> no citation data — no OpenAlex DOI match for this item. Nothing is estimated.</p>')}
+    ${i.translation&&i.translation.length?`<p><b>Translation signals:</b> ${i.translation.map(esc).join(' · ')}</p>`:''}
     <table>${(i.breakdown||[]).map(p=>`<tr><td>${esc(p.label)}</td><td>${p.pts}/${p.max}</td></tr>`).join('')}</table>
     ${i.numbers&&i.numbers.length?`<p class="numbers">${i.numbers.map(esc).join(' · ')}</p>`:''}
     <p class="why"><b>Why it matters:</b> ${esc(i.why||'')}</p>
