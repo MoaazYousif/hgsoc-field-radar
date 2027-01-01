@@ -24,7 +24,16 @@ Every item is dated and linked to its original source. Coverage is
 best-effort across these named sources, not a guarantee of literally
 every publication worldwide. The Signal Score is a transparent triage
 aid, not a final quality judgement — read the original abstract before
-any research decision.
+any research decision. Since v2.1.1 scoring is context-aware: terms
+mentioned only as absent or future work (e.g. "benign diseases were not
+included", "prospective external validation is mandatory") earn no
+points; healthy-controls-only comparisons, internal-validation-only and
+retrospective designs, very small samples, perfect metrics on small
+samples, proof-of-concept/preclinical work, and reviews/opinions/case
+reports/qualitative studies are penalised or capped, with every penalty
+and cap shown in the item breakdown. Translation badges (FDA/approval/
+guideline/Phase III) describe the item itself, never mere mentions
+inside a review. Regression tests: `node --test test/scoring.test.js`.
 
 
 - The app runs a local server bound only to `127.0.0.1` (ephemeral port)

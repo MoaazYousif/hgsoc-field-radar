@@ -14,7 +14,7 @@ const os = require('os');
 const { exec } = require('child_process');
 
 const APP_NAME = 'High-Grade Serous Ovarian Cancer (HGSOC) Field Radar';
-const VERSION = '2.1.0';
+const VERSION = '2.1.1';
 const HOST = '127.0.0.1'; // never bind externally
 const PREFERRED_PORT = 8734;
 const ALLOWED_HOSTS = new Set(['www.ebi.ac.uk', 'clinicaltrials.gov', 'api.openalex.org']);
@@ -99,6 +99,12 @@ const SEED_ITEMS = [
 ];
 
 /* ---------------- classification, entities, scoring ---------------- */
+
+function decodeEntities(str) {
+  return String(str || '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+}
 function classify(text, fallbackDomain) {
   const t = text.toLowerCase();
   const hits = [];
@@ -149,49 +155,147 @@ function extractNumbers(abstract) {
 }
 
 /* Transparent heuristic Signal Score (0-100), weighted to Moaaz's North Star:
-   early HGSOC detection biomarkers + reproducibility/external validation. */
+   early HGSOC detection biomarkers + reproducibility/external validation.
+   v2.1.1: sentence-context aware. Terms mentioned only in negated or
+   future/required contexts ("benign diseases were not included",
+   "prospective external validation is mandatory") earn no points and can
+   trigger penalties instead. Study type gates evidence points: reviews,
+   opinions, case reports, qualitative and preclinical work cannot inherit
+   Phase III / randomized / external-validation points from mentions.
+   Penalties and caps are shown in the breakdown with reasons. */
+const NEG_FUTURE = /\b(not|no|without|never|none|excluded|exclusion|cannot|can't|could not|unable|fails? to|failed to|mandatory|required|requires?|needed|needs?|future|should|warrant\w*|yet to|remains? to|must|premature|insufficient|lack\w*|limited by|few|not yet|before (clinical|routine|any)|further (studies|validation|research|evaluation))\b/;
+function splitClauses(item) {
+  const title = (item.title || '').trim();
+  const abs = (item.abstract || '').replace(/\s+/g, ' ').trim();
+  const parts = [];
+  if (title) parts.push(title.toLowerCase());
+  for (const s of abs.split(/(?<=[.!?])\s+(?=[A-Z0-9(])/))
+    for (const c of s.split(/;\s*/)) if (c.trim()) parts.push(c.trim().toLowerCase());
+  return parts;
+}
+/* positive: concept stated as done/present. negatedOnly: mentioned only in
+   negated or future/required clauses. */
+function conceptState(clauses, re) {
+  let any = false, positive = false;
+  for (const c of clauses) {
+    if (!re.test(c)) continue;
+    any = true;
+    if (!NEG_FUTURE.test(c)) positive = true;
+  }
+  return { any, positive, negatedOnly: any && !positive };
+}
+function extractSample(abstract) {
+  const t = (abstract || '').toLowerCase();
+  let total = null, cases = null;
+  const num = s => parseInt(String(s).replace(/,/g, ''), 10);
+  for (const m of t.matchAll(/\bn\s*=\s*([\d,]{1,7})/g)) total = Math.max(total || 0, num(m[1]));
+  for (const m of t.matchAll(/(?:total of|enrolled|included|recruited|analysed|analyzed|evaluated using|samples? from)\s+([\d,]{2,7})\s+(?:women|patients|participants|individuals|samples|subjects|cases|controls)/g))
+    total = Math.max(total || 0, num(m[1]));
+  for (const m of t.matchAll(/([\d,]{2,7})\s+(?:women|participants|individuals|subjects)\b/g))
+    total = Math.max(total || 0, num(m[1]));
+  for (const m of t.matchAll(/([\d,]{1,7})\s+(?:ovarian cancer patients|oc patients|cancer patients|patients with|hg[s]?oc cases|cases of)/g))
+    cases = Math.max(cases || 0, num(m[1]));
+  for (const m of t.matchAll(/\((\d{1,4})\s+(?:oc patients|ovarian cancer patients|cases)[,)]/g))
+    cases = Math.max(cases || 0, num(m[1]));
+  return { total, cases };
+}
+function studyType(item, clauses) {
+  const title = (item.title || '').toLowerCase();
+  const t = clauses.join('. ');
+  if (item.source === 'clinicaltrials') return 'trial';
+  if (/systematic review|meta-analysis|meta analysis/.test(title) ||
+      /systematic review and meta-analysis|we searched (pubmed|embase|medline)/.test(t)) return 'srma';
+  if (/case report|case series/.test(title) || /we report (a|the) case|a case of a \d/.test(t)) return 'case';
+  if (/qualitative|focus group|thematic analysis|semi-structured interviews/.test(title + ' ' + t.slice(0, 600))) return 'qualitative';
+  if (/expert opinion/.test(title)) return 'opinion';
+  if (/\bguideline(s)?\b|consensus (statement|recommendations|conference)/.test(title)) return 'guideline';
+  if (/narrative review|scoping review|literature review|\breview\b/.test(title) ||
+      /this (narrative |scoping )?review|in this review,? we/.test(t.slice(0, 800))) return 'review';
+  return 'primary';
+}
+function analyse(item) {
+  const clauses = splitClauses(item);
+  const t = clauses.join('. ');
+  const type = studyType(item, clauses);
+  const sample = extractSample(item.abstract);
+  const benignComparator = conceptState(clauses,
+    /benign[^.]{0,60}(lesion|mass|endometrioma|disease|control|cohort|patients|women|cases|group|n\s*=|vs|versus|from|distinguish|differentiate)|distinguish[^.]{0,40}benign|differentiate[^.]{0,40}benign|benign (adnexal|ovarian)/);
+  const healthyControls = conceptState(clauses, /healthy (controls?|women|individuals|donors|volunteers)/);
+  const externalVal = conceptState(clauses,
+    /external(ly)? (validation|validated|cohort|evaluation)|independent (cohort|validation|evaluation|dataset|test)|validated in (an?|the|two|three|\d)/);
+  const internalVal = conceptState(clauses,
+    /internal validation|internally validated|cross-validation|cross validation|held-out|test set|training set|random split/);
+  const prospectiveDesign = conceptState(clauses,
+    /prospective(ly)? (cohort|study|trial|evaluation|collection|enrol|recruit|screening|follow)|prospectively (collected|enrolled|recruited)/);
+  const retrospective = conceptState(clauses, /retrospective|case-control|case control/);
+  const phase3 = item.source === 'clinicaltrials'
+    ? /phase_?3/i.test(item.phase || '')
+    : conceptState(clauses, /phase iii|phase 3/).positive;
+  const randomized = conceptState(clauses, /randomi[sz]ed|randomly (assigned|allocated)/).positive;
+  const patientCohort = conceptState(clauses, /patients|women|cohort|serum samples|plasma samples|human (serum|plasma|tissue|samples)/).positive;
+  const preclinical = /mouse|murine|rat model|cell line|in vitro|organoid|xenograft/.test(t);
+  const biosensor = /biosensor|nano-optical|point-of-care sensor/.test(t);
+  const proofOfConcept = /proof-of-concept|proof of concept|preliminary proof|not (clinically )?(suitable|validated|satisfactory)|far too narrow/.test(t);
+  const perfectMetric = /auc[^0-9]{0,12}(0\.99\d?|1\.0+)\b|sensitivity[^0-9]{0,16}100\s?%|specificity[^0-9]{0,16}100\s?%/.test(t);
+  return { clauses, t, type, sample, benignComparator, healthyControls, externalVal,
+    internalVal, prospectiveDesign, retrospective, phase3, randomized,
+    patientCohort, preclinical, biosensor, proofOfConcept, perfectMetric,
+    healthyOnly: healthyControls.positive && !benignComparator.positive,
+    internalOnly: internalVal.positive && !externalVal.positive && type === 'primary' };
+}
 function scoreItem(item) {
-  const text = `${item.title} ${item.abstract || ''}`;
-  const t = text.toLowerCase();
+  const a = analyse(item);
+  const { clauses, t, type } = a;
+  const title = (item.title || '').toLowerCase();
   const parts = [];
   const add = (label, pts, max) => parts.push({ label, pts: Math.max(0, Math.min(pts, max)), max });
   let s = 0;
-  // HGSOC specificity (20)
+  const secondary = ['review', 'opinion', 'srma', 'case', 'qualitative'].includes(type);
+  // HGSOC specificity (20) — stated, not negated
   let p = 0;
-  if (/high-grade serous|high grade serous|hgsoc|hgsc/.test(t)) p = 20;
-  else if (/serous/.test(t)) p = 14;
-  else if (/ovarian/.test(t)) p = 9;
+  if (conceptState(clauses, /high-grade serous|high grade serous|hgsoc|hgsc/).positive) p = 20;
+  else if (conceptState(clauses, /\bserous\b/).positive) p = 14;
+  else if (conceptState(clauses, /ovarian/).positive) p = 9;
   add('HGSOC specificity', p, 20); s += p;
-  // Early-detection / STIC relevance (20)
+  const hgsocSpecific = p === 20;
+  // Early-detection / STIC relevance (20) — future/negated mentions earn nothing
   p = 0;
-  if (/stic|serous tubal intraepithelial/.test(t)) p = 20;
-  else if (/early[- ]stage|early detection|stage i\b|figo i/.test(t)) p = 17;
-  else if (/screening|pre-diagnostic|prediagnostic|early interception/.test(t)) p = 14;
-  else if (/biomarker|liquid biopsy|cfdna|cfrna|mirna/.test(t)) p = 10;
+  if (conceptState(clauses, /\bstic\b|serous tubal intraepithelial/).positive) p = 20;
+  else if (conceptState(clauses, /early[- ]stage|early detection|early diagnosis|stage i\b|figo i/).positive) p = 17;
+  else if (conceptState(clauses, /screening|pre-diagnostic|prediagnostic|early interception/).positive) p = 14;
+  else if (conceptState(clauses, /biomarker|liquid biopsy|cfdna|cfrna|mirna|diagnostic|classifier|prediction model/).positive) p = 10;
   add('Early-detection relevance', p, 20); s += p;
-  // Comparator quality (15): benign masses > healthy only
+  // Comparator quality (15): benign masses actually included > healthy only.
+  // Secondary evidence only mentions comparators, so it is capped low.
   p = 0;
-  if (/benign/.test(t)) p = 15;
-  else if (/healthy control|healthy women|healthy individuals/.test(t)) p = 5;
-  else if (/control/.test(t)) p = 8;
+  if (a.benignComparator.positive) p = secondary ? 6 : 15;
+  else if (a.healthyControls.positive) p = 3;
+  else if (conceptState(clauses, /\bcontrols?\b/).positive && a.patientCohort) p = 8;
   add('Comparator quality', p, 15); s += p;
-  // Validation strength (20)
+  // Validation strength (20): only evidence this item itself provides.
   p = 0;
-  if (/prospective/.test(t) && /external|independent|multicenter|multi-center|multicentre/.test(t)) p = 20;
-  else if (/external validation|independent cohort|independent validation|validated in/.test(t)) p = 16;
-  else if (/prospective/.test(t)) p = 13;
-  else if (/phase iii|phase 3|randomized|randomised/.test(t)) p = 15;
-  else if (/validation cohort|test set|held-out/.test(t)) p = 10;
-  else if (/cross-validation|cross validation/.test(t)) p = 6;
+  if (type === 'trial') p = a.phase3 ? 20 : 9;
+  else if (type === 'guideline') p = 16;
+  else if (secondary) p = type === 'srma' ? (hgsocSpecific ? 6 : 4) : 4;
+  else if (a.prospectiveDesign.positive && a.externalVal.positive) p = 20;
+  else if (a.externalVal.positive) p = (a.sample.total || 0) >= 1000 ? 20 : 18;
+  else if (a.phase3 || a.randomized) p = 17;
+  else if (a.prospectiveDesign.positive) p = 13;
+  else if (a.internalVal.positive) p = /cross-validation|cross validation/.test(t) && !/held-out|test set/.test(t) ? 6 : 8;
+  if (a.internalOnly) p = Math.min(p, a.retrospective.positive ? 6 : 8);
+  if (a.retrospective.positive && !a.externalVal.positive && type === 'primary') p = Math.min(p, 8);
   add('Validation strength', p, 20); s += p;
   // Clinical actionability / venue (15)
   p = 0;
   const j = (item.journal || '').toLowerCase();
   if (/nature medicine|new england|the lancet|lancet oncology|jama|nature communications|nature cancer|cancer cell/.test(j)) p = 15;
   else if (/annals of oncology|journal of clinical oncology|gynecologic oncology|clinical cancer research/.test(j)) p = 12;
-  else if (item.source === 'clinicaltrials') p = /phase_3|phase3/i.test(item.phase || '') ? 13 : 9;
+  else if (item.source === 'clinicaltrials') p = a.phase3 ? 15 : 9;
   else if (j) p = 8;
-  if (/fda|approved|approval|guideline/.test(t)) p = Math.min(15, p + 4);
+  if ((a.biosensor || a.preclinical || a.proofOfConcept) &&
+      (!a.patientCohort || (a.sample.total || 0) < 100)) p = Math.min(p, 4);
+  if (!secondary && conceptState(clauses, /\bfda\b|approved|approval|guideline/).positive)
+    p = Math.min(15, p + 4);
   add('Clinical / platform feasibility', p, 15); s += p;
   // Recency (10)
   p = 0;
@@ -199,54 +303,160 @@ function scoreItem(item) {
   if (ageDays <= 30) p = 10; else if (ageDays <= 90) p = 8; else if (ageDays <= 180) p = 6;
   else if (ageDays <= 365) p = 4; else if (ageDays <= 730) p = 2;
   add('Recency', p, 10); s += p;
-  // Relevance penalties: off-target populations/topics must not top the radar.
-  let penalty = 0;
-  if (/fetal|foetal|pediatric|paediatric|neonatal|childhood|adolescent/.test(t)) penalty += 35;
-  if (/breastfeeding|dietary|physical activity|body mass index/.test(t)) penalty += 22;
-  if (/low-grade serous|low grade serous/.test(t)) penalty += 20;
-  if (/clear cell|mucinous|endometrioid/.test((item.title || '').toLowerCase()) && !/high-grade|hgsoc/.test(t)) penalty += 12;
-  if (/double primary|breast-ovarian/.test(t)) penalty += 12;
-  if (/traditional chinese medicine|herbal/.test(t)) penalty += 15;
-  if (/(biosensor|in vitro|cell line)/.test(t) && !/(patients|cohort|women|serum samples|plasma samples)/.test(t)) penalty += 12;
-  if (/breast cancer/.test(t) && !/ovarian/.test((item.title || '').toLowerCase())) penalty += 15;
-  if (item.source === 'clinicaltrials' && !/phase_?3|phase iii/i.test(item.phase || '')) penalty += 10;
-  if (penalty) { parts.push({ label: 'Off-target penalty', pts: -penalty, max: 0 }); s -= penalty; }
+
+  /* Penalties, grouped so one weakness is not counted many times. */
+  const penalties = [];
+  const pen = (group, label, pts) => penalties.push({ group, label, pts });
+  if (a.healthyOnly && type === 'primary')
+    pen('design', a.benignComparator.negatedOnly
+      ? 'Penalty: healthy controls only — benign comparator explicitly absent'
+      : 'Penalty: healthy controls only — easier than benign masses', 5);
+  if (a.retrospective.positive && type === 'primary')
+    pen('design', 'Penalty: retrospective design', a.externalVal.positive ? 2 : 3);
+  if (a.internalOnly)
+    pen('design', 'Penalty: internal validation only — no external validation yet', 3);
+  const total = a.sample.total, cases = a.sample.cases;
+  if (type === 'primary' && total != null && total < 50)
+    pen('sample', `Penalty: very small sample (n=${total})`, 8);
+  else if (type === 'primary' && total != null && total < 100)
+    pen('sample', `Penalty: small sample (n=${total})`, 4);
+  else if (type === 'primary' && cases != null && cases < 30)
+    pen('sample', `Penalty: few cases (n=${cases})`, 4);
+  if (a.perfectMetric && type === 'primary' && (total == null || total < 100))
+    pen('sample', 'Penalty: perfect metric (AUC/sensitivity/specificity ~100%) on a small sample', 6);
+  if (a.proofOfConcept && type === 'primary')
+    pen('preclinical', 'Penalty: preliminary proof-of-concept — not clinically validated', 6);
+  if ((a.biosensor || a.preclinical) && type === 'primary' &&
+      (!a.patientCohort || (total || 0) < 100))
+    pen('preclinical', a.patientCohort
+      ? 'Penalty: biosensor/model with only a small patient sample'
+      : 'Penalty: preclinical/biosensor without a patient cohort', 6);
+  if (type === 'srma')
+    pen('secondary', 'Penalty: systematic review/meta-analysis — secondary evidence, not a primary study', 3);
+  else if (type === 'review' || type === 'opinion')
+    pen('secondary', `Penalty: ${type === 'opinion' ? 'expert opinion' : 'review'} — mentions of trials/guidelines are not this item's evidence`, 3);
+  else if (type === 'case')
+    pen('secondary', 'Penalty: case report — single-patient evidence', 4);
+  else if (type === 'qualitative')
+    pen('secondary', 'Penalty: qualitative study — perspectives, not diagnostic/therapeutic evidence', 4);
+  if (/high risk of bias|routine use is premature/.test(t))
+    pen('secondary', 'Penalty: authors report high risk of bias / routine use premature', 3);
+  // Off-target populations/topics must not top the radar.
+  if (/climate change|carbon footprint|environmental sustainability|greenhouse/.test(t))
+    pen('offtarget', 'Penalty: off-target topic (climate/environment, not HGSOC evidence)', 15);
+  if (/fetal|foetal|pediatric|paediatric|neonatal|childhood|adolescent/.test(t))
+    pen('offtarget', 'Penalty: off-target population (paediatric/fetal)', 25);
+  if (/breastfeeding|dietary|physical activity|body mass index/.test(t))
+    pen('offtarget', 'Penalty: off-target topic (lifestyle/diet)', 15);
+  if (/low-grade serous|low grade serous/.test(title) ||
+      (/low-grade serous|low grade serous/.test(t) && !hgsocSpecific))
+    pen('offtarget', 'Penalty: low-grade serous — different disease from HGSOC', 14);
+  if (/endometriosis-associated|endometriosis associated|eaoc/.test(t) && !hgsocSpecific)
+    pen('offtarget', 'Penalty: endometriosis-associated / clear-cell-endometrioid focus, not HGSOC', 6);
+  if (/clear cell|mucinous|endometrioid/.test(title) && !hgsocSpecific)
+    pen('offtarget', 'Penalty: non-HGSOC histology focus', 8);
+  if (/double primary|breast-ovarian/.test(t))
+    pen('offtarget', 'Penalty: double-primary focus', 8);
+  if (/traditional chinese medicine|herbal/.test(t))
+    pen('offtarget', 'Penalty: traditional/herbal medicine focus', 10);
+  if (/breast cancer/.test(t) && !/ovarian/.test(title))
+    pen('offtarget', 'Penalty: breast-cancer focus', 10);
+  if (item.source === 'clinicaltrials' && /phase_?[12]/i.test(item.phase || '') && !a.phase3)
+    pen('offtarget', 'Penalty: early-phase trial', 6);
+  if (item.source === 'clinicaltrials' &&
+      /urothelial|bladder cancer|breast cancer|prostate|lung cancer|colorectal|pancreatic|gastric cancer|hepatocellular|renal cell|melanoma/.test(title) &&
+      !/ovarian|gynecologic|gynaecologic|fallopian|peritoneal/.test(title))
+    pen('offtarget', 'Penalty: trial primarily for another cancer (ovarian only in eligibility list)', 15);
+
+  const GROUP_CAPS = { design: 10, sample: 12, preclinical: 10, secondary: 10, offtarget: 30 };
+  const groupSum = {};
+  for (const x of penalties) groupSum[x.group] = (groupSum[x.group] || 0) + x.pts;
+  for (const x of penalties) { parts.push({ label: x.label, pts: -x.pts, max: 0 }); s -= x.pts; }
+  for (const [group, sum] of Object.entries(groupSum)) {
+    const cap = GROUP_CAPS[group] || sum;
+    if (sum > cap) {
+      parts.push({ label: `Penalty overlap adjustment (${group}: same weakness counted once)`, pts: sum - cap, max: 0 });
+      s += sum - cap;
+    }
+  }
+
+  /* Caps: ceilings a weak design cannot cross however it is worded. */
+  const caps = [];
+  if (a.healthyOnly && type === 'primary') caps.push([64, 'healthy-controls-only comparison']);
+  if (a.internalOnly && a.retrospective.positive) caps.push([59, 'retrospective + internal validation only']);
+  if (type === 'primary' && total != null && total < 50) caps.push([54, `very small sample (n=${total})`]);
+  if (a.perfectMetric && type === 'primary' && (total == null || total < 100))
+    caps.push([54, 'perfect metric on a small sample']);
+  if (a.proofOfConcept && type === 'primary') caps.push([54, 'preliminary proof-of-concept']);
+  if ((a.preclinical || a.biosensor) && type === 'primary' && !a.patientCohort)
+    caps.push([49, 'preclinical/model without patients']);
+  if (type === 'review' || type === 'opinion') caps.push([54, `${type} — not primary evidence`]);
+  if (type === 'srma') caps.push([hgsocSpecific ? 64 : 59, 'systematic review/meta-analysis']);
+  if (type === 'case') caps.push([44, 'case report']);
+  if (type === 'qualitative') caps.push([total != null && total < 50 ? 44 : 49, 'qualitative study']);
+  if (/climate change|carbon footprint|environmental sustainability/.test(t))
+    caps.push([37, 'off-target topic']);
+  for (const [cap, reason] of caps) {
+    if (s > cap) {
+      parts.push({ label: `Cap: maximum ${cap} — ${reason}`, pts: cap - Math.round(s), max: 0 });
+      s = cap;
+    }
+  }
   s = Math.round(Math.max(0, Math.min(100, s)));
   const tier = s >= 72 ? 'landmark' : s >= 55 ? 'important' : s >= 38 ? 'watch' : 'background';
   return { score: s, tier, breakdown: parts };
 }
 function redFlags(item) {
-  const t = `${item.title} ${item.abstract || ''}`.toLowerCase();
+  const a = analyse(item);
+  const t = a.t;
   const flags = [];
-  if (/healthy control|healthy women|healthy individuals/.test(t) && !/benign/.test(t))
-    flags.push({ id: 'healthy-only', label: 'Healthy controls only — easier than distinguishing benign masses' });
-  if (/internal validation|internally validated|cross-validation|cross validation/.test(t) &&
-      !/external validation|independent cohort|independent validation/.test(t))
+  if (a.healthyOnly && a.type === 'primary')
+    flags.push({ id: 'healthy-only', label: a.benignComparator.negatedOnly
+      ? 'Healthy controls only — benign masses explicitly not included'
+      : 'Healthy controls only — easier than distinguishing benign masses' });
+  if (a.internalOnly)
     flags.push({ id: 'internal-only', label: 'Internal validation only — no external validation yet' });
   if (/preprint|biorxiv|medrxiv/.test(t) || /preprint/i.test(item.journal || ''))
     flags.push({ id: 'preprint', label: 'Preprint — not yet fully peer-reviewed' });
-  if (/(machine learning|deep learning|neural network|classifier|algorithm)/.test(t) &&
-      !/(external validation|independent cohort|prospective)/.test(t))
+  if (a.type === 'primary' && /(machine learning|deep learning|neural network|classifier|algorithm)/.test(t) &&
+      !a.externalVal.positive && !a.prospectiveDesign.positive)
     flags.push({ id: 'leakage-risk', label: 'AI model without external validation — data leakage / overfitting risk' });
   if (/\bauc\b[^0-9]{0,12}(0\.9[5-9]|1\.0)/.test(t))
     flags.push({ id: 'auc-too-high', label: 'Very high AUC — check for data leakage and an easy comparator before getting excited' });
-  if (/retrospective/.test(t) && !/prospective/.test(t))
+  if (a.retrospective.positive && a.type === 'primary')
     flags.push({ id: 'retrospective', label: 'Retrospective study — prone to selection bias' });
-  if (/mouse|murine|rat model|cell line|in vitro/.test(t) && !/patients|cohort|women/.test(t))
-    flags.push({ id: 'preclinical', label: 'Preclinical — far from patient application' });
+  if ((a.preclinical || a.biosensor) && a.type === 'primary' &&
+      (!a.patientCohort || (a.sample.total || 0) < 100))
+    flags.push({ id: 'preclinical', label: 'Preclinical / proof-of-concept — far from patient application' });
+  if (a.type === 'primary' && a.sample.total != null && a.sample.total < 50)
+    flags.push({ id: 'small-sample', label: `Very small sample (n=${a.sample.total}) — estimates are unstable` });
+  if (a.perfectMetric && a.type === 'primary' && (a.sample.total == null || a.sample.total < 100))
+    flags.push({ id: 'perfect-metric', label: 'Perfect metric on a small sample — likely optimistic' });
+  if (/high risk of bias/.test(t))
+    flags.push({ id: 'high-bias', label: 'High risk of bias reported by the authors' });
+  if (['review', 'opinion', 'srma'].includes(a.type))
+    flags.push({ id: 'secondary', label: 'Secondary evidence (review/opinion/meta-analysis) — trial and guideline mentions are not this item\'s own results' });
+  if (a.type === 'case')
+    flags.push({ id: 'case-report', label: 'Case report — single-patient evidence' });
   return flags;
 }
 function evidenceLevel(item) {
-  const t = `${item.title} ${item.abstract || ''}`.toLowerCase();
+  const a = analyse(item);
   if (item.source === 'clinicaltrials') return `Clinical trial ${item.phase || ''}`.trim();
-  if (/meta-analysis|systematic review/.test(t)) return 'Systematic review / meta-analysis';
-  if (/phase iii|phase 3|randomized|randomised controlled/.test(t)) return 'Randomized / Phase III';
-  if (/prospective/.test(t)) return 'Prospective cohort';
-  if (/external validation|independent cohort/.test(t)) return 'External validation';
-  if (/retrospective|case-control|case control/.test(t)) return 'Retrospective / case-control';
-  if (/preprint/.test(t)) return 'Preprint';
-  if (/mouse|murine|cell line|in vitro|organoid/.test(t)) return 'Preclinical / model';
-  if (/review/.test(t)) return 'Review';
+  if (a.type === 'srma') return 'Systematic review / meta-analysis';
+  if (a.type === 'case') return 'Case report';
+  if (a.type === 'qualitative') return 'Qualitative study';
+  if (a.type === 'opinion') return 'Expert opinion';
+  if (a.type === 'guideline') return 'Guideline / consensus';
+  if (a.type === 'review') return 'Review';
+  if (a.phase3 || a.randomized) return 'Randomized / Phase III';
+  if (a.prospectiveDesign.positive && a.externalVal.positive) return 'Prospective + external validation';
+  if (a.externalVal.positive) return 'External validation';
+  if (a.prospectiveDesign.positive) return 'Prospective cohort';
+  if (a.retrospective.positive) return 'Retrospective / case-control';
+  if (a.internalVal.positive) return 'Internal validation only';
+  if (/preprint/.test(a.t)) return 'Preprint';
+  if (a.preclinical || a.biosensor) return 'Preclinical / model';
   return 'Original study';
 }
 const WHY = {
@@ -264,13 +474,16 @@ const WHY = {
   terms: 'An emerging term or branch — track it early to tell a real direction from temporary hype.',
 };
 function translationSignals(item) {
-  const t = `${item.title} ${item.abstract || ''}`.toLowerCase();
+  const a = analyse(item);
   const out = [];
-  if (/\bfda\b|food and drug administration/.test(t)) out.push('FDA mentioned');
-  if (/\bema\b|european medicines agency/.test(t)) out.push('EMA mentioned');
-  if (/approved|approval/.test(t)) out.push('Approval mentioned');
-  if (/guideline|consensus|nccn|esmo/.test(t)) out.push('Guideline / consensus');
-  if (/phase iii|phase 3|phase_3/.test(t) || /phase_?3/i.test(item.phase || '')) out.push('Phase III');
+  // Badges describe this item itself, never mere mentions inside a
+  // review/opinion/meta-analysis/case report.
+  if (['review', 'opinion', 'srma', 'case', 'qualitative'].includes(a.type)) return out;
+  if (conceptState(a.clauses, /\bfda\b|food and drug administration/).positive) out.push('FDA mentioned');
+  if (conceptState(a.clauses, /\bema\b|european medicines agency/).positive) out.push('EMA mentioned');
+  if (conceptState(a.clauses, /\bapproved\b|\bapproval\b/).positive) out.push('Approval mentioned');
+  if (a.type === 'guideline') out.push('Guideline / consensus');
+  if (a.phase3) out.push('Phase III');
   return out;
 }
 function enrich(item, fallbackDomain) {
@@ -330,7 +543,7 @@ async function fetchEuropePmc() {
     try {
       const data = await getJson(url);
       for (const r of (data.resultList && data.resultList.result) || []) {
-        const title = (r.title || '').replace(/\s+/g, ' ').trim();
+        const title = decodeEntities((r.title || '').replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
         if (!title) continue;
         const hay = `${title} ${r.abstractText || ''}`.toLowerCase();
         if (!/ovarian|hgsoc|hgsc|fallopian|adnexal|serous tubal/.test(hay)) continue; // relevance gate
@@ -342,7 +555,7 @@ async function fetchEuropePmc() {
           id: `epmc:${r.source || 'MED'}:${r.id}`, source: 'europepmc', date,
           title, journal: (r.journalInfo && r.journalInfo.journal && r.journalInfo.journal.title) || (r.bookOrReportDetails && r.bookOrReportDetails.publisher) || '',
           authors: r.authorString || '', url: link,
-          abstract: (r.abstractText || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 4000),
+          abstract: decodeEntities((r.abstractText || '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 4000),
           doi: r.doi || '', pmid: r.pmid || '',
         }, d.id));
       }
@@ -746,6 +959,6 @@ if (require.main === module) {
     openBrowser(url);
   }).catch(e => { console.error(e); process.exit(1); });
 }
-module.exports = { startServer, VERSION, APP_NAME, DATA_DIR };
+module.exports = { startServer, VERSION, APP_NAME, DATA_DIR, _test: { scoreItem, redFlags, evidenceLevel, translationSignals, analyse, SEED_ITEMS } };
 process.on('SIGINT', () => process.exit(0));
 process.on('SIGTERM', () => process.exit(0));
