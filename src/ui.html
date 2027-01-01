@@ -90,7 +90,7 @@ svg.chart text{font-size:11.5px}
   <div class="stats" id="stats"></div>
   <div id="notice"></div>
   <div id="updateBar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 14px;padding:10px 14px;background:var(--card);border:1px solid var(--border);border-radius:12px;font-size:14px">
-    <span>Version <b class="en">v2.1.0</b></span>
+    <span>Version <b class="en">v2.1.1</b></span>
     <span id="updateStatus" style="color:var(--muted)">Automatic updates are enabled via GitHub.</span>
     <button id="updateCheckBtn">Check for updates</button>
     <button id="updateInstallBtn" class="primary" style="display:none">Restart and install</button>
@@ -119,7 +119,7 @@ svg.chart text{font-size:11.5px}
 </main>
 <footer>
   Sources: Europe PMC (papers), ClinicalTrials.gov (trials) and OpenAlex (citation counts) — public APIs; GitHub is contacted for app updates only. Every item is dated and linked to its source. Coverage is broad and best-effort, not a literal guarantee of every publication worldwide.
-  The Signal Score is a transparent triage aid (HGSOC specificity, early-detection relevance, comparator quality, validation strength, clinical feasibility, recency). Scientific Impact is separate: OpenAlex citations divided by years since publication (minimum age 0.5 years), shown with raw citations and paper age — recent papers are disadvantaged despite the age adjustment. Read the original abstract before any research decision.
+  The Signal Score is a transparent triage aid (HGSOC specificity, early-detection relevance, comparator quality, validation strength, clinical feasibility, recency), with context-aware penalties and caps: terms mentioned only as absent or future work earn no points, healthy-controls-only, internal-validation-only, very small samples, proof-of-concept and review/opinion items are penalised or capped, and every penalty is shown in the item breakdown. Scientific Impact is separate: OpenAlex citations divided by years since publication (minimum age 0.5 years), shown with raw citations and paper age — recent papers are disadvantaged despite the age adjustment. Read the original abstract before any research decision.
   The app runs locally on your machine only; saved/read state stays in your local data folder.
 </footer>
 <div class="modal" id="modal"><div class="modal-box" id="modalBox"></div></div>
@@ -165,7 +165,9 @@ function filtered(items){
   let out=items.filter(i=>{
     if(dom&&!i.domains.includes(dom))return false;
     if(tier&&i.tier!==tier)return false;
-    if(q){const hay=(i.title+' '+(i.abstract||'')+' '+Object.values(i.entities||{}).flat().join(' ')).toLowerCase();if(!hay.includes(q))return false;}
+    if(q){const hay=(i.title+' '+(i.abstract||'')+' '+Object.values(i.entities||{}).flat().join(' ')).toLowerCase();
+      const hit=/^[a-z0-9]+$/.test(q)?new RegExp('(^|[^a-z0-9])'+q+'([^a-z0-9]|$)').test(hay):hay.includes(q);
+      if(!hit)return false;}
     return true;
   });
   out.sort($('sortBy').value==='date'?(a,b)=>(b.date||'').localeCompare(a.date||''):(a,b)=>b.score-a.score||(b.date||'').localeCompare(a.date||''));
@@ -183,7 +185,7 @@ function card(i){
   return `<article class="card ${read?'read':''}">
     <div class="badges"><span class="badge ${i.tier}">${TIER_LABEL[i.tier]}</span>${i.domains.map(d=>`<span class="badge">${esc(domainName(d))}</span>`).join('')}</div>
     <h3>${esc(i.title)}</h3>
-    <div class="meta">${esc(i.date||'')} · <span class="en">${esc(i.journal||i.source)}</span> · ${esc(i.evidence||'')}</div>
+    <div class="meta">${i.source==='clinicaltrials'?'Trial last updated ':''}${esc(i.date||'')} · <span class="en">${esc(i.journal||i.source)}</span> · ${esc(i.evidence||'')}</div>
     <div class="score"><b>${i.score}/100</b><div class="scorebar"><i style="width:${i.score}%"></i></div><span class="meta">Signal Score</span></div>
     ${i.numbers&&i.numbers.length?`<div class="numbers">${i.numbers.map(esc).join(' · ')}</div>`:''}
     ${impactLine(i)}
@@ -439,7 +441,7 @@ function impactDomainPanel(){
   const rows=DATA.domains.map(d=>{
     const inD=items.filter(i=>(i.domains||[]).includes(d.id));
     const sum=inD.reduce((s,i)=>s+i.impact.perYear,0);
-    return {d,n:inD.length,sum,avg:inD.length?sum/inD.length:0};
+    return {d,n:inD.length,sum,citations:inD.reduce((s,i)=>s+(i.impact.citations||0),0),avg:inD.length?sum/inD.length:0};
   }).filter(r=>r.n>0);
   const totalSum=rows.reduce((s,r)=>s+r.sum,0)||1;
   rows.forEach(r=>r.impactShare=Math.round(r.sum/totalSum*1000)/10);
@@ -448,7 +450,7 @@ function impactDomainPanel(){
   const bars=rows.map(r=>`<div class="bar-row" title="${esc(r.d.en)}: ${r.n} citation-matched papers in tracked sample">
     <div>${esc(r.d.en)}</div>
     <div class="bar-track"><i style="width:${((periodRank==='impact'?r.impactShare:r.avg)/max*100).toFixed(1)}%;background:var(--accent2)"></i></div>
-    <div class="bar-meta">${periodRank==='impact'?`<b>${r.impactShare}%</b> impact-weighted share`:`<b>${r.avg.toFixed(1)}</b> citations/yr average`} · ${r.n} matched papers</div></div>`).join('');
+    <div class="bar-meta">${r.citations===0?`<b>0 citations yet</b> in tracked sample (${r.n} matched papers, all currently 0 citations in OpenAlex)`:(periodRank==='impact'?`<b>${r.impactShare}%</b> impact-weighted share`:`<b>${r.avg.toFixed(1)}</b> citations/yr average`)+` · ${r.citations} total citations`} · ${r.n} matched papers</div></div>`).join('');
   const cs=DATA.citationStats;
   return `<section class="panel"><h2>📚 Scientific importance by domain — tracked sample</h2>
     <p class="chart-note">Scientific Impact per paper = OpenAlex citations / years since publication (minimum age 0.5 years). Impact-weighted share sums that rate per domain. Scope, honestly: only the currently tracked sample with an OpenAlex DOI match${cs?` (${cs.matched} of ${cs.withDoi} papers with a DOI matched)`:''} — not the whole period. Recent papers are disadvantaged despite age adjustment, so treat this as field uptake, not quality.</p>
@@ -497,7 +499,7 @@ function activityVsImpact(){
   const rows=DATA.domains.map(d=>{
     const inD=items.filter(i=>(i.domains||[]).includes(d.id));
     return {d,activity:per.current.domains[d.id].share,
-      impactSum:inD.reduce((s,i)=>s+i.impact.perYear,0),n:inD.length};
+      impactSum:inD.reduce((s,i)=>s+i.impact.perYear,0),citations:inD.reduce((s,i)=>s+(i.impact.citations||0),0),n:inD.length};
   });
   const totalImpact=rows.reduce((s,r)=>s+r.impactSum,0)||1;
   rows.forEach(r=>r.impactShare=Math.round(r.impactSum/totalImpact*1000)/10);
@@ -509,9 +511,9 @@ function activityVsImpact(){
       <div class="bar-meta"><b>${r.activity}%</b> of papers</div></div>
     <div class="bar-row" style="margin:2px 0" title="Importance: ${r.impactShare}% of impact-weighted share in tracked sample (${r.n} matched papers)"><div class="bar-meta">importance</div>
       <div class="bar-track"><i style="width:${(r.impactShare/max*100).toFixed(1)}%;background:#f59e0b"></i></div>
-      <div class="bar-meta"><b>${r.impactShare}%</b> impact-weighted</div></div></div>`).join('');
+      <div class="bar-meta">${r.citations===0?`<b>0 citations yet</b> in tracked sample (${r.n} matched papers)`:`<b>${r.impactShare}%</b> impact-weighted · ${r.citations} citations`}</div></div></div>`).join('');
   return `<section class="panel"><h2>⚖ Activity vs importance by domain</h2>
-    <p class="chart-note">Blue = share of papers published (last ${periodYears} year(s), Europe PMC counts). Amber = impact-weighted share (sum of citations/year) within the currently tracked, citation-matched sample only. Amber longer than blue = the domain punches above its publication volume; blue longer = lots of papers, less uptake so far. Different scopes — compare direction, not exact values.</p>
+    <p class="chart-note">Blue = share of papers published (last ${periodYears} year(s), Europe PMC counts). Amber = impact-weighted share (sum of citations/year) within the currently tracked, citation-matched sample only — a different, much smaller scope than the blue period counts; a domain shown as “0 citations yet” means its matched tracked papers currently have zero OpenAlex citations, not that the domain has no impact in the full period. Amber longer than blue = the domain punches above its publication volume; blue longer = lots of papers, less uptake so far. Different scopes — compare direction, not exact values.</p>
     <div class="legend"><span><i style="background:#60a5fa"></i>Activity (paper share)</span><span><i style="background:#f59e0b"></i>Importance (impact-weighted share, tracked sample)</span></div>
     ${body}</section>`;
 }
@@ -615,12 +617,12 @@ window.openItem=id=>{
   $('modalBox').innerHTML=`
     <div class="badges"><span class="badge ${i.tier}">${TIER_LABEL[i.tier]}</span>${i.domains.map(d=>`<span class="badge">${esc(domainName(d))}</span>`).join('')}</div>
     <h2>${esc(i.title)}</h2>
-    <p class="meta">${esc(i.date||'')} · <span class="en">${esc(i.journal||'')}</span> · <span class="en">${esc(i.authors||'')}</span></p>
+    <p class="meta">${i.source==='clinicaltrials'?'Trial last updated ':''}${esc(i.date||'')} · <span class="en">${esc(i.journal||'')}</span> · <span class="en">${esc(i.authors||'')}</span></p>
     <p><b>Evidence level:</b> ${esc(i.evidence||'')} · <b>Signal Score:</b> ${i.score}/100</p>
     ${i.impact?`<p><b>Scientific Impact (OpenAlex):</b> ${i.impact.citations} citations over ${i.impact.ageYears} years = <b>${i.impact.perYear} citations/year</b>. Formula: citations / years since publication (minimum age 0.5 years). This measures field uptake, not quality or relevance to early detection; recent papers are disadvantaged despite the age adjustment.</p>`
       :(i.source==='clinicaltrials'?'':'<p><b>Scientific Impact:</b> no citation data — no OpenAlex DOI match for this item. Nothing is estimated.</p>')}
     ${i.translation&&i.translation.length?`<p><b>Translation signals:</b> ${i.translation.map(esc).join(' · ')}</p>`:''}
-    <table>${(i.breakdown||[]).map(p=>`<tr><td>${esc(p.label)}</td><td>${p.pts}/${p.max}</td></tr>`).join('')}</table>
+    <table>${(i.breakdown||[]).map(p=>`<tr><td>${esc(p.label)}</td><td>${p.max?`${p.pts}/${p.max}`:(p.pts>0?`+${p.pts}`:`${p.pts}`)}</td></tr>`).join('')}</table>
     ${i.numbers&&i.numbers.length?`<p class="numbers">${i.numbers.map(esc).join(' · ')}</p>`:''}
     <p class="why"><b>Why it matters:</b> ${esc(i.why||'')}</p>
     ${i.flags&&i.flags.length?`<p>${i.flags.map(f=>`<span class="badge flag">⚠ ${esc(f.label)}</span>`).join(' ')}</p>`:''}
