@@ -14,7 +14,7 @@ const os = require('os');
 const { exec } = require('child_process');
 
 const APP_NAME = 'High-Grade Serous Ovarian Cancer (HGSOC) Field Radar';
-const VERSION = '2.1.2';
+const VERSION = '2.1.3';
 const HOST = '127.0.0.1'; // never bind externally
 const PREFERRED_PORT = 8734;
 const ALLOWED_HOSTS = new Set(['www.ebi.ac.uk', 'clinicaltrials.gov', 'api.openalex.org']);
