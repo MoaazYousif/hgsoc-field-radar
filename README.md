@@ -1,4 +1,7 @@
 # High-Grade Serous Ovarian Cancer (HGSOC) Field Radar
+
+**Live website:** https://moaazyousif.github.io/hgsoc-field-radar/ — use the Field Radar in your browser, no install needed. Prefer the native Windows app? Download it from [Releases](https://github.com/MoaazYousif/hgsoc-field-radar/releases) (auto-update, Windows notifications, saved/read state on your machine).
+
 Native Windows desktop app (Electron) for tracking ovarian cancer /
 high-grade serous ovarian cancer (HGSOC) research across 12 domains:
 biology & origins, genes & pathways, biomarkers & early detection,
